@@ -137,6 +137,8 @@ private fun Screens() {
                 Screen.Privacy -> PrivacyScreen()
                 Screen.Rules -> RulesScreen()
                 Screen.Search -> SearchScreen()
+                Screen.Lessons -> LessonsScreen()
+                Screen.Visits -> VisitsScreen()
                 Screen.Site -> SiteScreen()
                 Screen.Login -> LoginScreen()
                 is Screen.About -> SubjectScreen(screen.subject, screen.term)

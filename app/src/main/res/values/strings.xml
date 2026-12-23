@@ -1,5 +1,9 @@
 <resources>
     <string name="app_name">YoloClass</string>
-    <string name="widget_name">Уроки</string>
-    <string name="widget_text">Уроки на сегодня, а вечером на завтра</string>
+    <string name="next_name">Следующий урок</string>
+    <string name="next_text">Какой урок сейчас или следующий и где он</string>
+    <string name="day_before">День назад</string>
+    <string name="day_after">День вперёд</string>
+    <string name="widget_name">Расписание</string>
+    <string name="widget_text">Уроки на сегодня, вечером на завтра. Дни листаются стрелками</string>
 </resources>

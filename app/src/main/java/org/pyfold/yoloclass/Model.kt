@@ -37,6 +37,7 @@ data class Subject(val name: String, val final: String, val marks: List<Mark>, v
 data class Term(val number: Int, val type: String, val from: LocalDate, val to: LocalDate, val current: Boolean) {
     val title get() = if (type == "quarter") "$number четверть" else "$number полугодие"
 }
+data class Visit(val device: String, val time: String, val ip: String, val now: Boolean)
 data class YearRow(val subject: String, val terms: List<String>, val year: String, val exam: String, val final: String, val missed: Int)
 
 /** Whose diary it is: the pupil's own or that of a child of a parent. */
@@ -241,6 +242,18 @@ object Parse {
             y.text("yearScore"), y.text("examScore"), y.text("finalScore"), r.optJSONObject("attendances")?.optInt("totalMissCount") ?: 0,
         )
     }.sortedBy { it.subject.lowercase() }
+
+    fun visits(root: JSONObject): List<Visit> {
+        val d = root.optJSONObject("data") ?: return emptyList()
+        return d.list("rows").map { r ->
+            val device = r.optJSONObject("device") ?: JSONObject()
+            Visit(
+                listOf(device.text("os").ifBlank { device.text("type") }, r.text("info")).filter { it.isNotBlank() }.joinToString(", ").ifBlank { "Неизвестное устройство" },
+                listOf(r.optJSONObject("time")?.text("additional").orEmpty(), r.text("time")).filter { it.isNotBlank() }.joinToString(" в "),
+                r.text("ip"), r.text("id").let { it.isNotBlank() && it == d.text("currentSessionId") },
+            )
+        }
+    }
 
     /** The answer of the site to a login. For a parent the children come with a second request. */
     fun account(root: JSONObject, children: JSONObject? = null): Account? {

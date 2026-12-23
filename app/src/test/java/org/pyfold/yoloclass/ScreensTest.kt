@@ -76,6 +76,7 @@ class ScreensTest {
         Nav.tab(Screen.Tasks); shot("6-tasks")
         Nav.tab(Screen.Today); Nav.go(Screen.More); shot("7-more")
         Nav.go(Screen.Look); shot("8-look")
+        Nav.go(Screen.Lessons); shot("9-lessons")
         Nav.tab(Screen.Today)
         Data.weeks.clear(); Data.marks.clear(); Data.scores.clear()
         field<MutableState<Account?>>("me\$delegate").value = null

@@ -67,6 +67,7 @@ fun MoreScreen() {
             me.pupils.forEachIndexed { n, k -> Line(k.name, text = k.className, icon = R.drawable.ic_people, onClick = { if (n != me.chosen) Data.choose(n) }) { if (n == me.chosen) Glyph(R.drawable.ic_check, tint = MaterialTheme.colorScheme.primary) } }
         }
         Group {
+            Line("Своё расписание", text = if (Mine.table.isEmpty()) "Если на сайте уроки перепутаны" else "Включено", icon = R.drawable.ic_event, onClick = { Nav.go(Screen.Lessons) })
             Line("Оформление", text = "Цвет, форма, размер, значок", icon = R.drawable.ic_palette, onClick = { Nav.go(Screen.Look) })
             Line("Приватность", text = "Замок, скрытие оценок, слежка на сайте", icon = R.drawable.ic_shield, onClick = { Nav.go(Screen.Privacy) })
             Line("Оценки и уведомления", text = "Как считать четверть, что напоминать", icon = R.drawable.ic_star, onClick = { Nav.go(Screen.Rules) })
@@ -101,6 +102,46 @@ private fun Page(title: String, content: @Composable ColumnScope.() -> Unit) {
         Header(title)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(room()), Arrangement.spacedBy(12.dp), content = content)
     }
+}
+
+/** A text field per day: moving a line moves the lesson. A whole week can be pasted or sent to a classmate. */
+@Composable
+fun LessonsScreen() = Page("Своё расписание") {
+    val context = LocalContext.current
+    var day by rememberSaveable { mutableIntStateOf(java.time.LocalDate.now().dayOfWeek.value.coerceAtMost(5)) }
+    val table = Mine.table
+    LaunchedEffect(table) { kotlinx.coroutines.delay(500); Data.rearrange() }
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    Text("Порядок и кабинеты берутся отсюда, задания и оценки с сайта. Один урок в строке, в конце кабинет.", Modifier.padding(horizontal = 12.dp), color = quiet, style = MaterialTheme.typography.bodyLarge)
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(6) { n -> Chip(weekday(java.time.LocalDate.now().monday().plusDays(n.toLong())), day == n + 1) { day = n + 1 } } }
+    Field(table[day].orEmpty(), "Алгебра 220\nФизика 200", lines = 8) { t ->
+        val week = Table.split(t)
+        if (week.isEmpty()) Mine.table(table + (day to t)) else { Mine.table(table + week); Data.say("Вставлено: " + plural(week.size, "день", "дня", "дней")) }
+    }
+    if (table[day].isNullOrBlank()) BigButton("Взять уроки с сайта", Modifier.fillMaxWidth(), R.drawable.ic_refresh, true) {
+        val list = Data.weeks.toSortedMap(compareByDescending { it }).values.flatten().firstOrNull { it.date.dayOfWeek.value == day && it.lessons.isNotEmpty() }?.lessons
+        if (list == null) Data.say("Этого дня в телефоне ещё нет") else Mine.table(table + (day to list.joinToString("\n") { (it.subject + " " + it.room).trim() }))
+    }
+    if (table.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        BigButton("Отправить", Modifier.weight(1f), R.drawable.ic_share) { shareText(context, Table.join(table)) }
+        BigButton("Убрать", Modifier.weight(1f), R.drawable.ic_delete, true) { Sheets.show { SheetTitle("Убрать своё расписание?", "Уроки снова пойдут так, как на сайте."); BigButton("Убрать", Modifier.fillMaxWidth(), R.drawable.ic_delete) { Mine.table(emptyMap()); Sheets.hide() } } }
+    }
+    Text("Можно вставить сразу всю неделю, если над уроками написаны дни: «Понедельник», «Вторник». Кнопка «Отправить» делает такой текст для одноклассников.", Modifier.padding(horizontal = 12.dp), color = quiet, style = MaterialTheme.typography.bodyMedium)
+}
+
+@Composable
+fun VisitsScreen() = Page("Кто входил") {
+    var bad by remember { mutableStateOf<String?>(null) }
+    val all by produceState<Triple<List<Visit>, List<Visit>, Boolean>?>(null) {
+        try { value = Data.visits() } catch (e: Trouble) { bad = e.message }
+    }
+    val v = all
+    if (v == null) { Empty(if (bad == null) R.drawable.ic_refresh else R.drawable.ic_warning, bad ?: "Спрашиваю сайт"); return@Page }
+    if (v.third) Group { Line("Пароль ещё школьный", text = "Его могут знать другие. Смени на сайте, в профиле", icon = R.drawable.ic_warning, onClick = { Nav.go(Screen.Site) }) }
+    for ((title, list) in listOf("Сейчас в аккаунте" to v.first, "Раньше" to v.second)) if (list.isNotEmpty()) Group(title = title) {
+        list.forEach { Line(it.device, text = listOf(it.time, it.ip).filter { t -> t.isNotBlank() }.joinToString(" · "), icon = R.drawable.ic_people) { if (it.now) Tag("Этот вход") } }
+    }
+    if (v.first.isEmpty() && v.second.isEmpty()) Empty(R.drawable.ic_people, "Сайт не показал входов")
 }
 
 @Composable
@@ -160,6 +201,7 @@ fun PrivacyScreen() = Page("Приватность") {
         }
         Toggle("Без скриншотов", Prefs.secure, "И без картинки в недавних приложениях", R.drawable.ic_shield) { Prefs.secure = it }
     }
+    Group { Line("Кто входил в аккаунт", text = "Устройства и время, по данным сайта", icon = R.drawable.ic_people, onClick = { Nav.go(Screen.Visits) }) }
     Group(title = "Сайт внутри приложения") {
         Toggle("Останавливать слежку", Prefs.trackers, "Счётчики Google, Яндекса, Meta и другие", R.drawable.ic_block) { Prefs.trackers = it }
         Line("Стереть данные сайта", text = "Куки и вход на самом сайте. Приложение останется в аккаунте", icon = R.drawable.ic_cleaning_services, onClick = { Data.clearSite(); Data.say("Стёрто") })

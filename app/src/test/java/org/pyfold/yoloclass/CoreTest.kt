@@ -131,4 +131,33 @@ class CoreTest {
         assertTrue("sor=2" in report)
         assertTrue("Химия" !in report && "19.12" !in report)
     }
+
+    @Test fun `the own timetable puts lessons in order`() {
+        fun l(id: String, name: String, n: Int) = Lesson(id, name, 480 + n * 50, 525 + n * 50, homework = "дз $id")
+        val thursday = monday.plusDays(3)
+        val site = Day(thursday, false, listOf(l("a", "Биология", 0), l("b", "Казахская литература", 1), l("c", "Иностранный язык", 2), l("d", "Алгебра", 3), l("e", "Химиядан өздік жұмыс", 4), l("f", "Кружок", 6)))
+        val text = "Бейсенбі:\n1. алгебра АХ220\nқазақ т. 314\nшет. тілі 324/307\nкөркем еңбек 110\nбиология 207\nхимия өзд.жұм. 208\n\nЖұма\nфизика 200"
+        val own = Table.split(text)
+        assertEquals(setOf(4, 5), own.keys)
+        assertEquals(own, Table.split(Table.join(own)))
+        val d = Table.week(listOf(site, Day(thursday.plusDays(1), true, emptyList())), own)
+        assertEquals(listOf("d", "b", "c", "own-$thursday-3", "a", "e", "f"), d[0].lessons.map { it.id })
+        assertEquals(listOf("АХ220", "314", "324/307", "110", "207", "208", ""), d[0].lessons.map { it.room })
+        assertEquals("дз d", d[0].lessons[0].homework)
+        assertEquals(listOf(480, 530, 580, 630, 680, 780), d[0].lessons.map { it.from }.take(6))
+        assertTrue(d[1].lessons.isEmpty())
+        assertEquals("Алгебра", Table.lines("алгебра").single().name)
+        assertTrue(Table.split("алгебра 220\nфизика").isEmpty())
+    }
+
+    @Test fun `visits are read`() {
+        val v = Parse.visits(JSONObject("""{"data":{"currentSessionId":5,"rows":[{"id":{"label":5},"time":{"label":"01:14","additional":"19.06.2026"},"ip":{"label":"192.0.2.1"},"device":{"type":"Мобильный телефон","os":"Android 15"},"info":{"label":"Chrome 149"},"exitTime":null}]}}""")).single()
+        assertEquals(Visit("Android 15, Chrome 149", "19.06.2026 в 01:14", "192.0.2.1", true), v)
+    }
+
+    @Test fun `subjects get their icons in both languages`() {
+        for ((a, b) in listOf("Алгебра" to "алгебра", "Казахский язык" to "қазақ т.", "Иностранный язык" to "шет. тілі", "Информатика" to "инф", "Физика" to "физика әлемінде", "Физическая культура" to "дене шынықтыру", "История Казахстана" to "қазақстан тарих", "Казахская литература" to "қазақ әдеб."))
+            assertEquals(a, signOf(a)!!.icon, signOf(b)!!.icon)
+        assertTrue(signOf("Физика")!!.icon != signOf("Физическая культура")!!.icon)
+    }
 }

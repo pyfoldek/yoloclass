@@ -72,6 +72,10 @@ object Api {
         mapOf("Authorization" to "Bearer ${a.chat.ifBlank { a.token }}", "external" to "1", "x-school-id" to a.pupil.schoolId),
     )
 
+    private fun system(a: Account, path: String) = get("$HOST/api/v2/os/$path", listOf("schoolId" to a.pupil.schoolId, "eduYear" to a.year.toString()), head(a))
+    fun visits(a: Account, path: String) = system(a, path)
+    fun password(a: Account) = system(a, "profile/need-pass-change")
+
     /** Asked once, right after a parent has logged in. */
     fun children(login: JSONObject): JSONObject {
         val u = login.optJSONObject("user_info") ?: JSONObject()

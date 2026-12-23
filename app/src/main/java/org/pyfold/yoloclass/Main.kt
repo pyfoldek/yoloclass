@@ -52,6 +52,8 @@ sealed interface Screen {
     data object Privacy : Screen
     data object Rules : Screen
     data object Search : Screen
+    data object Lessons : Screen
+    data object Visits : Screen
     data object Site : Screen
     data object Login : Screen
     data class About(val subject: String, val term: Int) : Screen

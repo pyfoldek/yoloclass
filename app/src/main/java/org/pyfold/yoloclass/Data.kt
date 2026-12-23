@@ -62,7 +62,15 @@ object Data {
     private fun load(a: Account, what: String) = Safe.read(name(a, what))?.let { runCatching { JSONObject(it) }.getOrNull() }
 
     fun account(): Account? = Safe.read("me")?.let { runCatching { Account.load(JSONObject(it)) }.getOrNull() }?.takeIf { it.pupils.isNotEmpty() && it.token.isNotBlank() }
-    private fun parseWeek(monday: LocalDate, o: JSONObject) = Parse.week(monday, o.optJSONObject("diary"), o.optJSONObject("table"))
+    private fun parseWeek(monday: LocalDate, o: JSONObject) = Parse.week(monday, o.optJSONObject("diary"), o.optJSONObject("table")).let { if (Mine.table.isEmpty() || monday < Mine.since) it else Table.week(it, Mine.table) }
+    /** The own timetable has changed: the weeks are put together anew from what the phone has. */
+    fun rearrange() {
+        val a = me ?: return
+        scope.launch {
+            for (m in weeks.keys.toList()) withContext(Dispatchers.IO) { remembered(a, m) }?.let { weeks[m] = it }
+            Widget.refresh()
+        }
+    }
     private fun parseMarks(o: JSONObject, t: Term) = Parse.subjects(o.optJSONObject("subjects") ?: JSONObject(), o.list("journals"), t)
     /** For the widget: only what is already here, no network. */
     fun remembered(a: Account, monday: LocalDate): List<Day>? = load(a, "week/$monday")?.let { parseWeek(monday, it) }
@@ -238,10 +246,22 @@ object Data {
     /** Works of tomorrow, for the reminder. Only what the phone already has. */
     fun tomorrow(): List<Work> {
         val a = account() ?: return emptyList()
+        if (me == null) names(a)
         val day = LocalDate.now().plusDays(1)
         val t = load(a, "terms")?.let(Parse::terms).orEmpty().firstOrNull { day in it.from..it.to }
         val list = t?.let { load(a, "marks/${it.number}")?.let { o -> parseMarks(o, it) } }.orEmpty()
         return soon(list, remembered(a, day.monday()).orEmpty(), day).filter { it.date == day }
+    }
+
+    /** Who is logged in to the account, and whether the password is still the one the school gave. */
+    suspend fun visits(): Triple<List<Visit>, List<Visit>, Boolean> = withContext(Dispatchers.IO) {
+        val a = me ?: throw Trouble("Сначала войди", login = true)
+        coroutineScope {
+            val now = async { Api.visits(a, "active-sessions") }
+            val old = async { runCatching { Api.visits(a, "ended-sessions") }.getOrNull() }
+            val weak = async { runCatching { Api.password(a).optJSONObject("data")?.optInt("defaultPass") == 1 }.getOrDefault(false) }
+            Triple(Parse.visits(now.await()), old.await()?.let(Parse::visits).orEmpty().take(20), weak.await())
+        }
     }
 
     fun report(done: (String) -> Unit) {
@@ -303,12 +323,19 @@ object Mine {
     var tasks by mutableStateOf(emptyList<Task>())
         private set
     val looks = mutableStateMapOf<String, Look>()
+    /** The own timetable by the day of the week, from the week in which it was written: the past stays as it was. */
+    var table by mutableStateOf(emptyMap<Int, String>())
+        private set
+    var since: LocalDate = LocalDate.MIN
+        private set
 
     fun load(name: String) {
         file = name
         val o = Safe.read(name)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
         done = o.words("done").toSet()
         tasks = o.list("tasks").mapNotNull { Task(it.optLong("id"), it.text("text"), dateOf(it.text("date")) ?: return@mapNotNull null) }
+        table = o.optJSONObject("table")?.let { t -> t.keys().asSequence().mapNotNull { k -> k.toIntOrNull()?.let { it to t.optString(k) } }.toMap() }.orEmpty()
+        since = dateOf(o.text("since")) ?: LocalDate.MIN
         looks.clear()
         o.optJSONObject("looks")?.let { l -> for (k in l.keys()) l.optJSONObject(k)?.let { looks[k] = Look(it.text("title"), it.text("sign"), it.optInt("color", -1), it.optInt("goal")) } }
     }
@@ -316,6 +343,7 @@ object Mine {
     private fun save() {
         val o = JSONObject().put("done", JSONArray(done.toList().takeLast(600)))
             .put("tasks", JSONArray(tasks.map { JSONObject().put("id", it.id).put("text", it.text).put("date", it.date.toString()) }))
+            .put("table", JSONObject().also { t -> for ((k, v) in table) t.put(k.toString(), v) }).put("since", if (table.isEmpty()) "" else since.toString())
             .put("looks", JSONObject().also { l -> for ((k, v) in looks) l.put(k, JSONObject().put("title", v.title).put("sign", v.sign).put("color", v.color).put("goal", v.goal)) })
         val to = file
         if (to.isNotEmpty()) Data.scope.launch(Dispatchers.IO) { Safe.write(to, o.toString()) }
@@ -326,7 +354,12 @@ object Mine {
     fun drop(t: Task) { tasks = tasks - t; save() }
     fun look(subject: String) = looks[subject] ?: Look()
     fun look(subject: String, l: Look) { looks[subject] = l; save() }
-    fun clear() { file = ""; done = emptySet(); tasks = emptyList(); looks.clear() }
+    fun table(week: Map<Int, String>) {
+        if (table.isEmpty()) since = LocalDate.now().monday()
+        table = week.filterValues { it.isNotBlank() }
+        save()
+    }
+    fun clear() { file = ""; table = emptyMap(); since = LocalDate.MIN; done = emptySet(); tasks = emptyList(); looks.clear() }
 }
 
 fun titleOf(subject: String) = Mine.look(subject).title.ifBlank { subject }
