@@ -18,6 +18,8 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/cache@v4
+        with: { path: ~/.m2/repository, key: robolectric-4.16.1-35 }
       - name: Build
         env:
           KEYSTORE: ${{ secrets.KEYSTORE_BASE64 }}
