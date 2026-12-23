@@ -58,12 +58,12 @@ object Data {
     fun say(text: String) { said = text }
 
     /** Files of different children never mix. */
-    private fun name(a: Account, what: String) = "${if (a.demo) "demo" else a.pupil.userId}/${a.year}/$what"
+    private fun name(a: Account, what: String) = "${a.pupil.userId}/${a.year}/$what"
     private fun load(a: Account, what: String) = Safe.read(name(a, what))?.let { runCatching { JSONObject(it) }.getOrNull() }
 
-    fun account(): Account? = Safe.read("me")?.let { runCatching { Account.load(JSONObject(it)) }.getOrNull() }?.takeIf { it.pupils.isNotEmpty() }
+    fun account(): Account? = Safe.read("me")?.let { runCatching { Account.load(JSONObject(it)) }.getOrNull() }?.takeIf { it.pupils.isNotEmpty() && it.token.isNotBlank() }
     private fun parseWeek(monday: LocalDate, o: JSONObject) = Parse.week(monday, o.optJSONObject("diary"), o.optJSONObject("table"))
-    private fun parseMarks(o: JSONObject) = Parse.subjects(o.optJSONObject("subjects") ?: JSONObject(), o.list("journals"))
+    private fun parseMarks(o: JSONObject, t: Term) = Parse.subjects(o.optJSONObject("subjects") ?: JSONObject(), o.list("journals"), t)
     /** For the widget: only what is already here, no network. */
     fun remembered(a: Account, monday: LocalDate): List<Day>? = load(a, "week/$monday")?.let { parseWeek(monday, it) }
 
@@ -110,7 +110,7 @@ object Data {
             me = null
             weeks.clear(); marks.clear(); scores.clear(); terms = emptyList(); year = null; news = emptySet(); trouble = null
             clearSite()
-            withContext(Dispatchers.IO) { if (a != null && !a.demo) Api.logout(a); Safe.wipe() }
+            withContext(Dispatchers.IO) { if (a != null) Api.logout(a); Safe.wipe() }
             Mine.clear()
             Watch.plan()
             Widget.refresh()
@@ -155,7 +155,6 @@ object Data {
     }
 
     private suspend fun fetchWeek(a: Account, monday: LocalDate): JSONObject = coroutineScope {
-        if (a.demo) return@coroutineScope JSONObject().put("diary", Demo.diary(monday))
         val table = async(Dispatchers.IO) { runCatching { Api.table(a, monday) } }
         val diary = async(Dispatchers.IO) { runCatching { Api.diary(a, monday) } }
         val t = table.await()
@@ -167,7 +166,7 @@ object Data {
 
     private suspend fun needTerms(a: Account, force: Boolean): List<Term> {
         if (terms.isNotEmpty() && !force) return terms
-        val o = withContext(Dispatchers.IO) { if (a.demo) Demo.terms(a) else Api.terms(a).also { Safe.write(name(a, "terms"), it.toString()) } }
+        val o = withContext(Dispatchers.IO) { Api.terms(a).also { Safe.write(name(a, "terms"), it.toString()) } }
         return Parse.terms(o).also { if (it.isNotEmpty()) terms = it }
     }
 
@@ -176,9 +175,9 @@ object Data {
     fun marks(number: Int? = null, force: Boolean = false) = ask("marks/${number ?: 0}", force) { a ->
         val list = needTerms(a, false)
         val t = list.firstOrNull { it.number == number } ?: termOn(LocalDate.now()) ?: return@ask
-        val old = marks[t.number] ?: withContext(Dispatchers.IO) { load(a, "marks/${t.number}")?.let(::parseMarks) }
+        val old = marks[t.number] ?: withContext(Dispatchers.IO) { load(a, "marks/${t.number}")?.let { parseMarks(it, t) } }
         if (old != null && t.number !in marks) put(t.number, old)
-        val new = withContext(Dispatchers.IO) { fetchMarks(a, t) }
+        val new = withContext(Dispatchers.IO) { fetchMarks(a, t, list) }
         if (old != null) addNews(a, fresh(old, new))
         put(t.number, new)
     }
@@ -188,14 +187,14 @@ object Data {
         scores.putAll(list.flatMap { it.marks }.groupBy { it.lesson })
     }
 
-    private suspend fun fetchMarks(a: Account, t: Term): List<Subject> = coroutineScope {
-        if (a.demo) return@coroutineScope Parse.subjects(Demo.subjects(t), listOf(Demo.journal(t)))
+    private suspend fun fetchMarks(a: Account, t: Term, all: List<Term>): List<Subject> = coroutineScope {
+        val from = if (t.type == "quarter" && t.number % 2 == 0) all.firstOrNull { it.number == t.number - 1 }?.from ?: t.from else t.from
         val subjects = async(Dispatchers.IO) { Api.subjects(a, t) }
-        val journals = a.pupil.groups.map { g -> async(Dispatchers.IO) { runCatching { Api.journal(a, g, t) } } }.awaitAll()
+        val journals = a.pupil.groups.map { g -> async(Dispatchers.IO) { runCatching { Api.journal(a, g, t, from) } } }.awaitAll()
         if (journals.isNotEmpty() && journals.all { it.isFailure }) throw journals.first().exceptionOrNull()!!
         val o = JSONObject().put("subjects", subjects.await()).put("journals", JSONArray(journals.mapNotNull { it.getOrNull() }))
         Safe.write(name(a, "marks/${t.number}"), o.toString())
-        parseMarks(o)
+        parseMarks(o, t)
     }
 
     private fun fresh(old: List<Subject>, new: List<Subject>): List<Mark> {
@@ -213,19 +212,19 @@ object Data {
 
     fun year(force: Boolean = false) = ask("year", force) { a ->
         if (year == null) withContext(Dispatchers.IO) { load(a, "year") }?.let { year = Parse.year(it) }
-        val o = withContext(Dispatchers.IO) { if (a.demo) Demo.year() else Api.year(a).also { Safe.write(name(a, "year"), it.toString()) } }
+        val o = withContext(Dispatchers.IO) { Api.year(a).also { Safe.write(name(a, "year"), it.toString()) } }
         year = Parse.year(o)
     }
 
     /** The background check. Returns what is new; the app may not be on the screen at all. */
     suspend fun look(): List<Mark> = withContext(Dispatchers.IO) {
-        val a = account()?.takeIf { !it.demo } ?: return@withContext emptyList()
+        val a = account() ?: return@withContext emptyList()
         val now = LocalDate.now()
         val o = load(a, "terms") ?: Api.terms(a).also { Safe.write(name(a, "terms"), it.toString()) }
         val list = Parse.terms(o)
         val t = list.firstOrNull { now in it.from..it.to } ?: return@withContext emptyList()
-        val old = load(a, "marks/${t.number}")?.let(::parseMarks)
-        val new = fetchMarks(a, t)
+        val old = load(a, "marks/${t.number}")?.let { parseMarks(it, t) }
+        val new = fetchMarks(a, t, list)
         runCatching { fetchWeek(a, now.monday()) }
         val add = if (old == null) emptyList() else fresh(old, new)
         if (add.isNotEmpty()) {
@@ -234,6 +233,24 @@ object Data {
             withContext(Dispatchers.Main) { if (me != null) { news = ids; put(t.number, new) } }
         }
         add
+    }
+
+    /** Works of tomorrow, for the reminder. Only what the phone already has. */
+    fun tomorrow(): List<Work> {
+        val a = account() ?: return emptyList()
+        val day = LocalDate.now().plusDays(1)
+        val t = load(a, "terms")?.let(Parse::terms).orEmpty().firstOrNull { day in it.from..it.to }
+        val list = t?.let { load(a, "marks/${it.number}")?.let { o -> parseMarks(o, it) } }.orEmpty()
+        return soon(list, remembered(a, day.monday()).orEmpty(), day).filter { it.date == day }
+    }
+
+    fun report(done: (String) -> Unit) {
+        val a = me ?: return
+        val t = term
+        scope.launch {
+            val text = withContext(Dispatchers.IO) { t?.let { load(a, "marks/${it.number}") }?.let { o -> Parse.report(o.optJSONObject("subjects") ?: JSONObject(), o.list("journals")) } }
+            if (text == null) say("Сначала открой оценки") else done("YoloClass ${BuildConfig.VERSION_NAME}, ${t?.title}\n$text")
+        }
     }
 
     /** Search goes through the weeks that have been opened at least once. */
@@ -245,7 +262,6 @@ object Data {
 
     suspend fun everything(): List<Day> = withContext(Dispatchers.IO) {
         val a = me ?: return@withContext emptyList()
-        if (a.demo) return@withContext (-6L..1L).flatMap { val m = LocalDate.now().monday().plusWeeks(it); Parse.week(m, Demo.diary(m), null) }
         load(a, "weeks")?.words("list").orEmpty().mapNotNull { dateOf(it) }.sorted().flatMap { remembered(a, it).orEmpty() }
     }
 
@@ -267,6 +283,13 @@ object Data {
             }
         }
     }
+}
+
+/** Works that are still ahead, both from the list of the term and from the diary. */
+fun soon(list: List<Subject>, days: List<Day>, today: LocalDate): List<Work> {
+    val have = list.flatMap { it.works }.map { it.lesson }.toSet()
+    val near = days.flatMap { d -> d.lessons.filter { it.kind != Kind.Plain && it.id !in have }.map { Work(it.id, it.subject, d.date, it.kind, 0) } }
+    return (list.flatMap { it.plans } + near).filter { it.date != null && it.date >= today }.distinctBy { it.id }.sortedBy { it.date }
 }
 
 /** What the person adds: done homework, own tasks, looks of subjects and goals. It never leaves the phone. */

@@ -96,6 +96,8 @@ fun Root(host: MainActivity) = androidx.compose.runtime.CompositionLocalProvider
         if (host.locked) LockScreen(host) else {
             if (!Data.ready) return@Box
             if (Data.me == null && Nav.top != Screen.Login) Welcome() else Screens()
+            // lists go under the clock and the battery, but don't mix with them
+            Box(Modifier.fillMaxWidth().height(WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()).background(c.background.copy(alpha = 0.92f)))
             Bottom(Modifier.align(Alignment.BottomCenter))
             val sheet = Sheets.now
             if (sheet != null) {
@@ -164,9 +166,12 @@ fun Header(title: String, text: String? = null, end: @Composable RowScope.() -> 
 
 /** The large title of a tab. */
 @Composable
-fun Title(text: String, end: @Composable RowScope.() -> Unit = {}) {
+fun Title(text: String, more: String? = null, end: @Composable RowScope.() -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(start = 12.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Text(text, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineLarge, maxLines = 1)
+        Column(Modifier.weight(1f)) {
+            Text(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (more != null) Text(more, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         end()
     }
 }
@@ -208,7 +213,7 @@ private fun Bottom(modifier: Modifier) {
 }
 
 @Composable
-fun Bar(content: @Composable RowScope.() -> Unit) {
+fun BarBox(content: @Composable RowScope.() -> Unit) {
     val shape = LocalForm.current.shape(36)
     Row(
         Modifier.widthIn(max = 560.dp).fillMaxWidth().shadow(10.dp, shape).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(6.dp),
@@ -233,12 +238,11 @@ fun RowScope.BarButton(@DrawableRes icon: Int, text: String, on: Boolean = false
 }
 
 @Composable
-private fun Tabs(top: Screen) = Bar {
+private fun Tabs(top: Screen) = BarBox {
     BarButton(R.drawable.ic_home, "Сегодня", top == Screen.Today) { Nav.tab(Screen.Today) }
     BarButton(R.drawable.ic_menu_book, "Дневник", top == Screen.Diary) { Nav.tab(Screen.Diary) }
     BarButton(R.drawable.ic_star, "Оценки", top == Screen.Marks) { Nav.tab(Screen.Marks) }
     BarButton(R.drawable.ic_fact_check, "Задания", top == Screen.Tasks) { Nav.tab(Screen.Tasks) }
-    BarButton(R.drawable.ic_settings, "Ещё", top == Screen.More) { Nav.tab(Screen.More) }
 }
 
 @Composable

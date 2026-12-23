@@ -40,8 +40,12 @@ object Grades {
         return if (all > 0) sum / all else null
     }
 
-    fun grade(p: Double) = when { p >= 85 -> 5; p >= 65 -> 4; p >= 40 -> 3; else -> 2 }
-    fun floor(grade: Int) = when (grade) { 5 -> 85.0; 4 -> 65.0; else -> 40.0 }
+    /** Per cent are rounded before they become a grade, so 84.5 is already a five. */
+    fun grade(p: Double) = when { p >= 84.5 -> 5; p >= 64.5 -> 4; p >= 39.5 -> 3; else -> 2 }
+    fun floor(grade: Int) = when (grade) { 5 -> 84.5; 4 -> 64.5; else -> 39.5 }
+
+    /** How many per cent are missing to the next grade, if it is near. */
+    fun near(p: Double): Pair<Int, Double>? = grade(p).takeIf { it < 5 }?.let { g -> (floor(g + 1) - p).takeIf { it <= 5 }?.let { g + 1 to it } }
 
     fun made(kind: Kind, value: Double, max: Double) = Mark("", "", "", LocalDate.MAX, kind, value, max)
 

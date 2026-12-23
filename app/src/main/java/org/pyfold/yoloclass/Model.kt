@@ -29,7 +29,11 @@ data class Mark(val id: String, val lesson: String, val subject: String, val dat
 }
 
 data class Miss(val date: LocalDate?, val why: String)
-data class Subject(val name: String, val final: String, val marks: List<Mark>, val misses: List<Miss>)
+/** A work on a section or a term that is in the timetable but has no mark yet. */
+data class Work(val id: String, val subject: String, val date: LocalDate?, val kind: Kind, val max: Int)
+data class Subject(val name: String, val final: String, val marks: List<Mark>, val misses: List<Miss>, val plans: List<Work> = emptyList()) {
+    val works get() = marks.filter { it.kind != Kind.Plain }
+}
 data class Term(val number: Int, val type: String, val from: LocalDate, val to: LocalDate, val current: Boolean) {
     val title get() = if (type == "quarter") "$number четверть" else "$number полугодие"
 }
@@ -40,11 +44,11 @@ data class Pupil(val userId: String, val name: String, val schoolId: String, val
 
 data class Account(
     val token: String, val chat: String, val parent: Boolean, val school: String, val year: Int,
-    val pupils: List<Pupil>, val chosen: Int = 0, val demo: Boolean = false,
+    val pupils: List<Pupil>, val chosen: Int = 0,
 ) {
     val pupil get() = pupils[chosen.coerceIn(pupils.indices)]
 
-    fun save() = JSONObject().put("token", token).put("chat", chat).put("parent", parent).put("school", school).put("year", year).put("chosen", chosen).put("demo", demo)
+    fun save() = JSONObject().put("token", token).put("chat", chat).put("parent", parent).put("school", school).put("year", year).put("chosen", chosen)
         .put("pupils", JSONArray(pupils.map {
             JSONObject().put("userId", it.userId).put("name", it.name).put("schoolId", it.schoolId).put("schoolUuid", it.schoolUuid)
                 .put("groupId", it.groupId).put("groups", JSONArray(it.groups)).put("className", it.className).put("parallel", it.parallel)
@@ -56,14 +60,20 @@ data class Account(
             o.list("pupils").map {
                 Pupil(it.text("userId"), it.text("name"), it.text("schoolId"), it.text("schoolUuid"), it.text("groupId"), it.words("groups"), it.text("className"), it.optInt("parallel"))
             },
-            o.optInt("chosen"), o.optBoolean("demo"),
+            o.optInt("chosen"),
         )
     }
 }
 
 // ---- reading JSON without surprises: null, numbers in quotes and lists instead of objects all happen ----
 
-fun JSONObject.text(key: String): String = if (isNull(key)) "" else optString(key).trim()
+private val inner = listOf("label", "name", "title", "number", "value")
+/** The same field may be a word in one school and {"id":…,"name":…} in another. */
+fun JSONObject.text(key: String): String = when (val v = opt(key)) {
+    null, JSONObject.NULL, is JSONArray -> ""
+    is JSONObject -> inner.firstNotNullOfOrNull { v.text(it).ifBlank { null } }.orEmpty()
+    else -> v.toString().trim()
+}
 fun JSONObject.list(key: String): List<JSONObject> = optJSONArray(key).objects()
 fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
 fun JSONObject.words(key: String): List<String> = optJSONArray(key)?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() && it != "null" } }.orEmpty()
@@ -82,6 +92,10 @@ fun plain(s: String): String = s.replace(brk, "\n").replace(tag, "")
     .replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
     .lines().joinToString("\n") { it.trim() }.replace(Regex("\n{3,}"), "\n\n").trim()
 
+private val nothing = setOf("қарастырылмаған", "берілмеген", "берілмейді", "жоқ", "нет", "не задано", "не предусмотрено", "без задания", "без домашнего задания", "үй тапсырмасы жоқ")
+/** "Not planned" written by a teacher is not homework. */
+fun homework(s: String): String = plain(s).let { t -> if (t.lowercase().trim(' ', '.', '!', '-', '–', '—').let { it.isEmpty() || it in nothing }) "" else t }
+
 object Parse {
     private val clock = Regex("(\\d{1,2}):(\\d{2})")
 
@@ -89,9 +103,9 @@ object Parse {
         val t = clock.findAll(o.text("timeslot")).map { it.groupValues[1].toInt() * 60 + it.groupValues[2].toInt() }.toList()
         return Lesson(
             o.text("scheduleUuid").ifBlank { o.text("uuid") }.ifBlank { "$date-$n" },
-            o.text("label").ifBlank { o.text("subjectName") }.ifBlank { "Урок" },
+            o.text("label").ifBlank { o.text("subjectName") }.ifBlank { o.text("subject") }.ifBlank { "Урок" },
             t.getOrElse(0) { -1 }, t.getOrElse(1) { -1 },
-            o.text("cabinet"), o.text("teacherFio"), plain(o.text("theme")), plain(o.text("homeworkBody")), o.text("homeworkUuid"),
+            o.text("cabinet"), o.text("teacherFio"), plain(o.text("theme")), homework(o.text("homeworkBody")), o.text("homeworkUuid"),
             o.optBoolean("hasFiles"), Kind.of(o.text("type")),
         )
     }
@@ -130,17 +144,21 @@ object Parse {
     private val parts = listOf("formattedScore" to Kind.Plain, "sor" to Kind.Sor, "soch" to Kind.Soch, "po" to Kind.Mid)
 
     /** One list says which lesson belongs to which subject, the journal gives marks by lesson. */
-    fun subjects(root: JSONObject, journals: List<JSONObject>): List<Subject> {
-        val scores = HashMap<String, JSONObject>()
-        for (j in journals) j.optJSONObject("data")?.let { d -> for (k in d.keys()) d.optJSONObject(k)?.let { scores[k] = it } }
+    fun subjects(root: JSONObject, journals: List<JSONObject>, term: Term? = null): List<Subject> {
+        val scores = merge(journals)
+        val known = root.optJSONArray("data").objects().flatMap { it.list("schedules") }.map { it.text("uuid") }.toSet()
         return root.optJSONArray("data").objects().map { s ->
             val name = s.text("subjectName").ifBlank { "Предмет" }
             val marks = ArrayList<Mark>()
             val misses = ArrayList<Miss>()
+            val plans = ArrayList<Work>()
             for (l in s.list("schedules")) {
                 val id = l.text("uuid")
-                val e = scores[id] ?: continue
                 val date = dateOf(l.text("date"))
+                val type = Kind.of(l.text("type"))
+                val e = scores[id]
+                if (type != Kind.Plain && parts.none { (key, kind) -> kind == type && e?.optJSONObject(key)?.number("mark") != null }) plans += Work(id, name, date, type, l.number("markMax")?.toInt() ?: 0)
+                if (e == null) continue
                 for ((key, kind) in parts) {
                     val p = e.optJSONObject(key) ?: continue
                     val value = p.number("mark") ?: continue
@@ -148,8 +166,61 @@ object Parse {
                 }
                 e.text("attendance").takeIf { it.isNotBlank() && it != "was_in_class" }?.let { misses += Miss(date, why(it)) }
             }
-            Subject(name, s.text("finalScore"), marks.sortedBy { it.date ?: LocalDate.MIN }, misses.sortedBy { it.date ?: LocalDate.MIN })
+            // a mark whose lesson is not in the list still says which subject it is for
+            val subject = s.text("subjectId")
+            if (subject.isNotBlank() && term != null) for ((id, e) in scores) {
+                if (id in known) continue
+                for ((key, kind) in parts) {
+                    val p = e.optJSONObject(key)?.takeIf { it.text("subjectId") == subject } ?: continue
+                    val value = p.number("mark") ?: continue
+                    val date = dateOf(p.text("date").ifBlank { e.text("date") })?.takeIf { it in term.from..term.to } ?: continue
+                    marks += Mark("$id-$key", id, name, date, kind, value, p.number("markMax")?.takeIf { it > 0 } ?: 10.0, plain(p.text("comment")))
+                }
+            }
+            val final = s.text("finalScore")
+            val shown = when (s.text("scoreType")) { "no_score" -> ""; "credit" -> when (final) { "1" -> "Зачёт"; "0" -> "Незачёт"; else -> "" }; else -> final }
+            Subject(name, shown, marks.sortedBy { it.date ?: LocalDate.MIN }, misses.sortedBy { it.date ?: LocalDate.MIN }, plans.sortedBy { it.date ?: LocalDate.MAX })
         }.sortedBy { it.name.lowercase() }
+    }
+
+    /** A pupil may be in several groups, and an empty field of one must not wipe a mark from another. */
+    private fun merge(journals: List<JSONObject>): Map<String, JSONObject> {
+        val all = LinkedHashMap<String, JSONObject>()
+        for (j in journals) {
+            val d = j.optJSONObject("data") ?: continue
+            for (k in d.keys()) {
+                val e = d.optJSONObject(k) ?: continue
+                val old = all[k]
+                if (old == null) { all[k] = e; continue }
+                val both = JSONObject(old.toString())
+                for (f in e.keys()) {
+                    val has = both.optJSONObject(f)
+                    if (if (has != null) has.number("mark") == null && e.optJSONObject(f)?.number("mark") != null else both.isNull(f)) both.put(f, e.opt(f))
+                }
+                all[k] = both
+            }
+        }
+        return all
+    }
+
+    /** What the answers are made of, for a bug report: names of fields and counts, never names of people or marks. */
+    fun report(root: JSONObject, journals: List<JSONObject>): String {
+        val word = Regex("[A-Za-z_]{1,40}")
+        fun shape(o: JSONObject, deep: Int): String = o.keys().asSequence().filter { word.matches(it) }.sorted().joinToString(", ", "{", "}") { k ->
+            k + ":" + when (val v = o.opt(k)) { null, JSONObject.NULL -> "null"; is JSONObject -> if (deep > 0) shape(v, deep - 1) else "{}"; is JSONArray -> "[${v.length()}]"; is Number -> "number"; is Boolean -> "bool"; else -> "text" }
+        }
+        val subjects = root.optJSONArray("data").objects()
+        val lessons = subjects.flatMap { it.list("schedules") }
+        val all = merge(journals)
+        val ids = lessons.map { it.text("uuid") }.toSet()
+        return buildString {
+            appendLine("Предметов ${subjects.size}, занятий ${lessons.size}, журналов ${journals.size}, записей ${all.size}, без занятия ${all.keys.count { it !in ids }}")
+            appendLine("Занятия: " + lessons.groupingBy { it.text("type").takeIf(word::matches) ?: "?" }.eachCount())
+            appendLine("С оценкой: " + parts.map { it.first }.associateWith { k -> all.values.count { it.optJSONObject(k)?.number("mark") != null } })
+            subjects.firstOrNull()?.let { appendLine("Предмет: " + shape(it, 1)) }
+            lessons.map { shape(it, 1) }.distinct().take(4).forEach { appendLine("Занятие: $it") }
+            all.values.map { shape(it, 1) }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(8).forEach { appendLine("Запись ×${it.value}: ${it.key}") }
+        }.trim()
     }
 
     fun why(s: String) = when {

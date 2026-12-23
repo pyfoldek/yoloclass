@@ -25,6 +25,9 @@ import androidx.compose.ui.unit.*
 import org.pyfold.yoloclass.design.*
 import java.time.LocalDate
 
+/** Subjects or all works of the term in one list. */
+object MarksView { var works by mutableStateOf(false) }
+
 @Composable
 fun MarksScreen() {
     var chosen by rememberSaveable { mutableIntStateOf(-1) }
@@ -34,90 +37,114 @@ fun MarksScreen() {
     val w = Grades.rules(Data.me?.pupil?.parallel ?: 0)
     val list = Data.marks[number]
     Pull({ if (whole) Data.year(true) else Data.marks(chosen.takeIf { it > 0 }, true) }) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = room(true), verticalArrangement = Arrangement.spacedBy(LocalForm.current.space(6))) {
-            item("title") { Title("Оценки") { Corner() } }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = room(true), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            item("title") {
+                Title("Оценки") {
+                    Eye()
+                    RoundButton(R.drawable.ic_sort, "Порядок") {
+                        Sheets.show { SheetTitle("Порядок предметов"); Group { listOf("По алфавиту", "Сначала слабые", "Сначала с новыми оценками").forEachIndexed { n, t -> Line(t, onClick = { Prefs.sort = n; Sheets.hide() }) { if (Prefs.sort == n) Glyph(R.drawable.ic_check, tint = MaterialTheme.colorScheme.primary) } } } }
+                    }
+                }
+            }
             item("terms") {
-                LazyRow(Modifier.padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(Modifier.padding(bottom = 5.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(Data.terms) { t -> Chip(t.title, !whole && t.number == number) { chosen = t.number } }
                     item { Chip("Год", whole) { chosen = 0 } }
                 }
             }
-            item("banner") { Banner() }
+            item("banner") { Box(Modifier.padding(bottom = 5.dp)) { Banner() } }
             if (whole) {
                 val rows = Data.year
                 if (rows == null) item { Empty(R.drawable.ic_refresh, if (Data.trouble == null) "Загружаю итоги" else "Итоги не загрузились") }
-                else items(rows, { it.subject }) { YearCard(it) }
+                else itemsIndexed(rows, { _, r -> r.subject }) { n, r -> YearCard(r, piece(n, rows.size)) }
                 return@LazyColumn
             }
             if (list == null) { item { Empty(R.drawable.ic_refresh, if (Data.trouble == null) "Загружаю оценки" else "Оценки не загрузились") }; return@LazyColumn }
-            val with = list.map { it to Grades.total(it.marks, w) }
-            if (with.any { it.second != null }) item("sum") { Summary(with.mapNotNull { it.second }, list) }
-            item("sort") {
-                Row(Modifier.padding(vertical = 4.dp), Arrangement.spacedBy(8.dp)) { listOf("По алфавиту", "Слабые", "Новые").forEachIndexed { n, t -> Chip(t, Prefs.sort == n) { Prefs.sort = n } } }
+            item("view") {
+                Row(Modifier.fillMaxWidth().padding(bottom = 5.dp), Arrangement.spacedBy(6.dp)) {
+                    Chip("Предметы", !MarksView.works, Modifier.weight(1f)) { MarksView.works = false }
+                    Chip("СОР и СОЧ", MarksView.works, Modifier.weight(1f)) { MarksView.works = true }
+                }
             }
+            if (MarksView.works) { works(list); return@LazyColumn }
+            val with = list.map { it to Grades.total(it.marks, w) }
+            if (with.any { it.second != null }) item("sum") { Summary(with) }
             val sorted = when (Prefs.sort) {
                 1 -> with.sortedBy { it.second ?: 101.0 }
                 2 -> with.sortedByDescending { p -> p.first.marks.mapNotNull { it.date }.maxOrNull() ?: LocalDate.MIN }
                 else -> with
             }
-            items(sorted, { it.first.name }) { (s, p) -> SubjectRow(s, p, Modifier.animateItem()) { Nav.go(Screen.About(s.name, number)) } }
+            itemsIndexed(sorted, { _, p -> p.first.name }) { n, (s, p) -> SubjectRow(s, p, Modifier.animateItem(), piece(n, sorted.size)) { Nav.go(Screen.About(s.name, number)) } }
         }
     }
 }
 
+private fun LazyListScope.works(list: List<Subject>) {
+    val today = LocalDate.now()
+    val done = list.flatMap { it.works }.sortedByDescending { it.date ?: LocalDate.MIN }
+    val (ahead, late) = list.flatMap { it.plans }.sortedBy { it.date ?: LocalDate.MAX }.partition { it.date == null || it.date >= today }
+    if (done.isEmpty() && ahead.isEmpty() && late.isEmpty()) {
+        item { Empty(R.drawable.ic_trophy, "СОР и СОЧ пока нет", "Если на сайте они есть, отправь отчёт: Настройки, «Не видно оценок»") }
+        return
+    }
+    if (ahead.isNotEmpty()) item { Group(Modifier.padding(bottom = 8.dp), "Впереди") { ahead.forEach { WorkLine(it) } } }
+    if (done.isNotEmpty()) item { Group(Modifier.padding(bottom = 8.dp), "С оценкой") { done.forEach { MarkLine(it) } } }
+    if (late.isNotEmpty()) item { Group(title = "Ждут оценки") { late.asReversed().forEach { WorkLine(it) } } }
+}
+
 @Composable
-private fun Summary(totals: List<Double>, list: List<Subject>) {
+private fun Summary(with: List<Pair<Subject, Double?>>) {
     val c = MaterialTheme.colorScheme
-    val grades = totals.map { Grades.grade(it) }
-    val miss = list.sumOf { it.misses.size }
-    Column(Modifier.fillMaxWidth().clip(LocalForm.current.shape(36)).background(c.primaryContainer).padding(20.dp), Arrangement.spacedBy(14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    val totals = with.mapNotNull { it.second }
+    val near = with.mapNotNull { (s, p) -> if (p == null || s.final.isNotBlank()) null else Grades.near(p)?.let { Triple(s, it.first, it.second) } }.sortedBy { it.third }
+    val miss = with.sumOf { it.first.misses.size }
+    Column(Modifier.padding(bottom = 5.dp).fillMaxWidth().clip(LocalForm.current.shape(32)).background(c.primaryContainer).padding(horizontal = 22.dp, vertical = 18.dp), Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
                 Text("Средний балл", color = c.onPrimaryContainer.copy(alpha = 0.8f), style = MaterialTheme.typography.titleSmall)
-                Text(hidden(String.format(RU, "%.2f", grades.average())), color = c.onPrimaryContainer, style = MaterialTheme.typography.displaySmall)
+                Text(hidden(String.format(RU, "%.2f", totals.map { Grades.grade(it) }.average())), color = c.onPrimaryContainer, style = MaterialTheme.typography.displaySmall)
             }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(hidden(percent(totals.average())), color = c.onPrimaryContainer, style = MaterialTheme.typography.titleLarge)
-                if (miss > 0) Text(plural(miss, "пропуск", "пропуска", "пропусков"), color = c.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium)
-            }
+            Text(listOfNotNull(hidden(percent(totals.average())), if (miss > 0) plural(miss, "пропуск", "пропуска", "пропусков") else null).joinToString(" · "), Modifier.padding(bottom = 7.dp), color = c.onPrimaryContainer, style = MaterialTheme.typography.bodyLarge)
         }
-        if (!Prefs.hide) Row(Modifier.fillMaxWidth().height(40.dp), Arrangement.spacedBy(4.dp)) {
-            for (g in 5 downTo 2) {
-                val n = grades.count { it == g }
-                if (n == 0) continue
-                val (back, ink) = gradeColors(if (g == 2) 0.0 else Grades.floor(g))
-                Box(Modifier.weight(n.toFloat()).fillMaxHeight().clip(LocalForm.current.shape(14)).background(back).semantics { contentDescription = "Оценка $g: ${plural(n, "предмет", "предмета", "предметов")}" }, Alignment.Center) {
-                    Text(if (n > 1) "$g × $n" else "$g", Modifier.clearAndSetSemantics { }, color = ink, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                }
-            }
-        }
+        // the shortest way to a better report
+        if (near.isNotEmpty() && !Prefs.hide) Text(
+            "Совсем близко: " + near.take(3).joinToString(", ") { (s, g, d) -> "${titleOf(s.name)} до $g ещё ${String.format(RU, "%.1f", d)} %" },
+            color = c.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SubjectRow(s: Subject, p: Double?, modifier: Modifier, onClick: () -> Unit) {
-    val form = LocalForm.current
-    Tile(modifier.fillMaxWidth(), padding = PaddingValues(horizontal = 12.dp, vertical = form.space(11)), onClick = onClick) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-            Face(s.name)
-            Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-                Text(titleOf(s.name), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val last = s.marks.takeLast(7).joinToString("  ") { if (it.kind == Kind.Plain && it.max == 10.0) num(it.value) else "${num(it.value)}/${num(it.max)}" }
-                Text(if (s.marks.isEmpty()) "Оценок пока нет" else if (Prefs.hide) plural(s.marks.size, "оценка", "оценки", "оценок") else last, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.StartEllipsis)
-            }
-            if (s.marks.any { it.id in Data.news }) Box(Modifier.size(10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
-            if (p != null) Text(hidden(percent(p)), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
-            val final = s.final.toIntOrNull()
-            if (final != null) Bubble(s.final, if (final <= 2) 0.0 else Grades.floor(final), label = "за четверть ${s.final}")
-            else if (p != null) Bubble(Grades.grade(p).toString(), p, label = "выходит ${Grades.grade(p)}")
-        }
-    }
-}
-
-@Composable
-private fun YearCard(r: YearRow) {
+private fun SubjectRow(s: Subject, p: Double?, modifier: Modifier, shape: Shape, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
-    Tile(Modifier.fillMaxWidth(), padding = PaddingValues(12.dp)) {
+    val form = LocalForm.current
+    Tile(modifier.fillMaxWidth(), shape = shape, padding = PaddingValues(horizontal = 12.dp, vertical = form.space(10)), onClick = onClick) {
+        Row(Modifier.heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Face(s.name)
+            Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
+                Text(titleOf(s.name), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val plain = s.marks.filter { it.kind == Kind.Plain }
+                val text = if (s.marks.isEmpty()) "Оценок пока нет" else if (plain.isEmpty()) "" else if (Prefs.hide) plural(plain.size, "оценка", "оценки", "оценок") else plain.takeLast(8).joinToString("  ") { if (Prefs.percent) percent(it.percent) else num(it.value) }
+                if (text.isNotEmpty()) Text(text, color = c.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.StartEllipsis)
+                if (s.works.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) { s.works.forEach { WorkTag(it) } }
+            }
+            if (s.marks.any { it.id in Data.news }) Box(Modifier.size(10.dp).clip(CircleShape).background(c.primary))
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                val final = s.final.toIntOrNull()
+                if (final != null) Bubble(s.final, if (final <= 2) 0.0 else Grades.floor(final), label = "за четверть ${s.final}")
+                else if (s.final.isNotBlank()) Text(hidden(s.final), style = MaterialTheme.typography.labelLarge)
+                else if (p != null) Bubble(Grades.grade(p).toString(), p, label = "выходит ${Grades.grade(p)}")
+                if (p != null) Text(hidden(percent(p)), color = c.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+}
+
+@Composable
+private fun YearCard(r: YearRow, shape: Shape) {
+    val c = MaterialTheme.colorScheme
+    Tile(Modifier.fillMaxWidth(), shape = shape, padding = PaddingValues(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
             Face(r.subject)
             Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
@@ -151,10 +178,12 @@ fun SubjectScreen(name: String, term: Int) {
         if (s == null) { Empty(R.drawable.ic_star, if (Data.busy > 0) "Загружаю оценки" else "По этому предмету оценок нет"); return@Column }
         LazyColumn(Modifier.weight(1f), contentPadding = room(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { Top(s, w, extra) }
-            item { WhatIf(s, w, extra) }
+            if (s.works.isNotEmpty() || s.plans.isNotEmpty()) item { Group(title = "СОР и СОЧ") { s.works.asReversed().forEach { MarkLine(it, false) }; s.plans.forEach { WorkLine(it, false) } } }
             item { Plan(s, w, extra) }
+            item { WhatIf(s, w, extra) }
             if (s.marks.size > 1 && !Prefs.hide) item { Curve(s, w) }
-            if (s.marks.isNotEmpty()) item { Group(title = "Все оценки") { s.marks.asReversed().forEach { MarkLine(it, false) } } }
+            val plain = s.marks.filter { it.kind == Kind.Plain }
+            if (plain.isNotEmpty()) item { Group(title = "Оценки за уроки") { plain.asReversed().forEach { MarkLine(it, false) } } }
             if (s.misses.isNotEmpty()) item { Group(title = "Пропуски") { s.misses.asReversed().forEach { Line(it.date?.let(::dayName) ?: "Без даты", text = it.why, icon = R.drawable.ic_block) } } }
         }
     }
@@ -184,7 +213,7 @@ private fun Top(s: Subject, w: Weights, extra: List<Mark>) {
                     Text(title, Modifier.weight(1f), color = c.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium)
                     Text(if (v == null) "пока нет" else "${hidden(percent(v))}, вес $weight %", color = c.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium)
                 }
-                Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(c.onPrimaryContainer.copy(alpha = 0.14f))) { if (!Prefs.hide) Box(Modifier.fillMaxHeight().fillMaxWidth(part).clip(CircleShape).background(c.primary)) }
+                Bar(if (Prefs.hide) 0f else part, c.primary, c.onPrimaryContainer.copy(alpha = 0.14f))
             }
         }
     }
@@ -292,7 +321,7 @@ private fun SubjectLook(name: String) {
         Column(Modifier.weight(1f)) { Text(titleOf(name), style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(name, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
     Field(look.title, "Своё название", icon = R.drawable.ic_edit) { Mine.look(name, look.copy(title = it.take(40))) }
-    Field(look.sign, "Буква или эмодзи", icon = R.drawable.ic_auto_awesome) { t ->
+    Field(look.sign, "Буква или эмодзи вместо значка", icon = R.drawable.ic_auto_awesome) { t ->
         // an emoji may be made of many characters, so the last whole one is kept
         val b = java.text.BreakIterator.getCharacterInstance().apply { setText(t) }
         val end = b.last()

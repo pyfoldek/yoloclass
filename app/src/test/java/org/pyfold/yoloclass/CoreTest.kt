@@ -70,7 +70,8 @@ class CoreTest {
         // without the last work the two others share the whole
         assertEquals(85.0, Grades.total(marks.dropLast(1), rules)!!, 1e-9)
         assertEquals(5, Grades.grade(85.0))
-        assertEquals(4, Grades.grade(84.9))
+        assertEquals(5, Grades.grade(84.5))
+        assertEquals(4, Grades.grade(84.4))
         assertNull(Grades.total(emptyList(), rules))
         // in the primary school there are only lessons and works
         assertEquals(70.0, Grades.total(listOf(m(Kind.Plain, 8, 10), m(Kind.Mid, 6, 10)), Weights(50, 50, 0, true))!!, 1e-9)
@@ -87,22 +88,47 @@ class CoreTest {
     }
 
     @Test fun `the example goes the same way as real answers`() {
-        val a = Demo.account()
-        val terms = Parse.terms(Demo.terms(a))
+        val a = Sample.account()
+        val terms = Parse.terms(Sample.terms(a))
         assertEquals(4, terms.size)
         assertNotNull(terms.firstOrNull { it.current })
         val t = terms.first()
-        val list = Parse.subjects(Demo.subjects(t), listOf(Demo.journal(t)))
+        val list = Parse.subjects(Sample.subjects(t), listOf(Sample.journal(t)))
         assertTrue(list.flatMap { it.marks }.all { it.value <= it.max && it.date!! in t.from..t.to })
-        val w = Parse.week(monday, Demo.diary(monday), null)
+        val w = Parse.week(monday, Sample.diary(monday), null)
         assertEquals(5, w.count { it.lessons.isNotEmpty() })
-        assertEquals(12, Parse.year(Demo.year()).size)
+        assertEquals(12, Parse.year(Sample.year()).size)
     }
 
     @Test fun `after the last bell the next day is shown`() {
-        val w = Parse.week(monday, Demo.diary(monday), null)
+        val w = Parse.week(monday, Sample.diary(monday), null)
         assertEquals(monday, nextDay(w, monday, 600)!!.date)
         assertEquals(monday.plusDays(1), nextDay(w, monday, 1000)!!.date)
         assertNull(nextDay(w, monday.plusDays(5), 600))
+    }
+
+    @Test fun `a field may be an object`() {
+        val o = JSONObject("""{"a":{"id":null,"name":null,"number":null},"b":{"label":null},"c":{"id":3,"name":null,"number":"204"},"d":null,"e":5}""")
+        assertEquals(listOf("", "", "204", "", "5"), listOf("a", "b", "c", "d", "e").map(o::text))
+        assertEquals("", homework("Қарастырылмаған."))
+        assertEquals("", homework("<p>-</p>"))
+        assertEquals("№10.14; 83 бет", homework("№10.14; 83 бет"))
+    }
+
+    @Test fun `a second group does not wipe the works of the first`() {
+        val term = Term(2, "quarter", LocalDate.of(2025, 11, 1), LocalDate.of(2025, 12, 31), true)
+        val subjects = JSONObject("""{"data":[{"subjectId":7,"subjectName":"Химия","schedules":[{"uuid":"1","date":"02.12.2025","type":"sor","markMax":15},{"uuid":"2","date":"20.12.2025","type":"soch","markMax":25}]}]}""")
+        val one = JSONObject("""{"data":{"1":{"sor":{"mark":12,"markMax":15},"soch":{"mark":null}},"x":{"soch":{"mark":20,"markMax":25,"subjectId":7,"date":"19.12.2025"}},"old":{"sor":{"mark":3,"markMax":15,"subjectId":7,"date":"10.10.2025"}}}}""")
+        val two = JSONObject("""{"data":{"1":{"sor":{"mark":null},"soch":null}}}""")
+        for (order in listOf(listOf(one, two), listOf(two, one))) {
+            val s = Parse.subjects(subjects, order, term).single()
+            assertEquals(listOf(Kind.Sor to 12.0, Kind.Soch to 20.0), s.works.map { it.kind to it.value })
+            assertEquals(listOf("2"), s.plans.map { it.id })
+            assertEquals(1, soon(listOf(s), emptyList(), LocalDate.of(2025, 12, 20)).size)
+            assertTrue(soon(listOf(s), emptyList(), LocalDate.of(2025, 12, 21)).isEmpty())
+        }
+        val report = Parse.report(subjects, listOf(one, two))
+        assertTrue("sor=2" in report)
+        assertTrue("Химия" !in report && "19.12" !in report)
     }
 }

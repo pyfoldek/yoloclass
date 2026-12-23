@@ -53,7 +53,7 @@ object Prefs {
     var size by Pref(1f)
 
     // subjects and lessons
-    var face by Pref(0)
+    var face by Pref(1)
     var mono by Pref(false)
     var bright by Pref(true)
     var percent by Pref(false)
@@ -62,6 +62,7 @@ object Prefs {
     var showNow by Pref(true)
     var showNew by Pref(true)
     var showTasks by Pref(true)
+    var showWorks by Pref(true)
     var sort by Pref(0)
 
     // how a term is counted, in per cent
@@ -76,6 +77,8 @@ object Prefs {
     var hide by Pref(false)
     var watch by Pref(0)
     var tell by Pref(false)
+    var remind by Pref(true)
+    var reminded by Pref("")
     var trackers by Pref(true)
     var kazakh by Pref(false)
 }

@@ -17,6 +17,7 @@ object Api {
     const val HOME = "https://www.bilimclass.kz/"
     private const val HOST = "https://api.bilimclass.kz"
     private const val JOURNAL = "https://journal-service.bilimclass.kz"
+    private const val PAST = "https://journal-service-past.bilimclass.kz"
 
     private fun get(address: String, args: List<Pair<String, String>>, headers: Map<String, String>): JSONObject {
         val query = args.filter { it.second.isNotBlank() }.joinToString("&") { it.first + "=" + URLEncoder.encode(it.second, "UTF-8") }
@@ -64,10 +65,11 @@ object Api {
     fun year(a: Account) = office(a, "diary/year")
     fun files(a: Account, homework: String) = office(a, "homeworks/simple-homework/info", "homeworkUuid" to homework)
 
-    fun journal(a: Account, group: String, t: Term) = get(
-        "$JOURNAL/diary/quarter",
-        listOf("userId" to a.pupil.userId, "studentGroupUuid" to group, "dateFrom" to "${t.from}T00:00:00.000Z", "dateTo" to "${t.to}T00:00:00.000Z"),
-        mapOf("Authorization" to "Bearer ${a.chat.ifBlank { a.token }}", "external" to "1"),
+    /** The site itself asks from the beginning of the half-year, so [from] may be earlier than the term. */
+    fun journal(a: Account, group: String, t: Term, from: LocalDate) = get(
+        (if (a.year < yearOf(LocalDate.now())) PAST else JOURNAL) + "/diary/quarter",
+        listOf("schoolId" to a.pupil.schoolId, "eduYear" to a.year.toString(), "userId" to a.pupil.userId, "studentGroupUuid" to group, "dateFrom" to "${from}T00:00:00.000Z", "dateTo" to "${t.to}T00:00:00.000Z"),
+        mapOf("Authorization" to "Bearer ${a.chat.ifBlank { a.token }}", "external" to "1", "x-school-id" to a.pupil.schoolId),
     )
 
     /** Asked once, right after a parent has logged in. */

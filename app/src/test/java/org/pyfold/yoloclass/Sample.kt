@@ -5,8 +5,8 @@ import org.json.JSONObject
 import java.time.LocalDate
 import kotlin.random.Random
 
-/** An invented pupil. The answers look exactly like those of the site, so they go the same way through the app. */
-object Demo {
+/** An invented pupil for the tests only. The answers look like those of the site. */
+object Sample {
     private class S(val name: String, val room: String, val teacher: String, val level: Int, vararg val work: Pair<String, String>)
 
     private val all = listOf(
@@ -28,10 +28,10 @@ object Demo {
 
     fun account(): Account {
         val year = yearOf(LocalDate.now())
-        return Account("", "", false, "Школа-лицей № 1", year, listOf(Pupil("0", "Алия Серикова", "0", "0", "0", listOf("0"), "8 А", 8)), demo = true)
+        return Account("t", "c", false, "Школа-лицей № 1", year, listOf(Pupil("0", "Алия Серикова", "0", "0", "0", listOf("0"), "8 А", 8)))
     }
 
-    private fun id(d: LocalDate, n: Int) = "demo-$d-$n"
+    private fun id(d: LocalDate, n: Int) = "s-$d-$n"
     private fun chance(d: LocalDate, n: Int) = Random(d.toEpochDay() * 31 + n)
     private fun type(d: LocalDate, n: Int): String { val r = chance(d, n).nextInt(100); return if (d.dayOfMonth in 18..24 && r < 22) "soch" else if (r in 40..52) "sor" else "regular" }
 
@@ -39,7 +39,7 @@ object Demo {
         val days = (0L..6L).map { monday.plusDays(it) }.map { d ->
             JSONObject().put("dateFormat", d.dotted()).put("isHoliday", false).put("subjects", JSONArray(week.getOrNull(d.dayOfWeek.value - 1).orEmpty().mapIndexed { n, s ->
                 val w = all[s].work[(d.toEpochDay() / 7 % 2).toInt()]
-                JSONObject().put("scheduleUuid", id(d, n)).put("label", all[s].name).put("type", type(d, n)).put("timeslot", bells[n]).put("cabinet", all[s].room)
+                JSONObject().put("scheduleUuid", id(d, n)).put("label", all[s].name).put("type", type(d, n)).put("timeslot", bells[n]).put("cabinet", JSONObject().put("id", JSONObject.NULL).put("name", JSONObject.NULL).put("number", if (s % 3 == 0) all[s].room else JSONObject.NULL))
                     .put("teacherFio", all[s].teacher).put("theme", w.first).put("homeworkBody", w.second).put("hasFiles", false)
             }))
         }

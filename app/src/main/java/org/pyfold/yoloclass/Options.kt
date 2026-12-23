@@ -60,14 +60,8 @@ fun MoreScreen() {
     val context = LocalContext.current
     val me = Data.me ?: return
     val p = me.pupil
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(room(true)), Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 20.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
-            Box(Modifier.size(112.dp).clip(LocalForm.current.shape(38)).background(MaterialTheme.colorScheme.primaryContainer), Alignment.Center) {
-                Text(p.name.split(' ').mapNotNull { it.firstOrNull() }.take(2).joinToString(""), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.displaySmall)
-            }
-            Text(p.name, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-            Text(listOf(p.className, me.school).filter { it.isNotBlank() }.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
-        }
+    Page("Настройки") {
+        Group { Line(p.name, text = listOf(p.className, me.school).filter { it.isNotBlank() }.joinToString(" · "), icon = R.drawable.ic_people) }
         Banner()
         if (me.pupils.size > 1) Group(title = "Чей дневник") {
             me.pupils.forEachIndexed { n, k -> Line(k.name, text = k.className, icon = R.drawable.ic_people, onClick = { if (n != me.chosen) Data.choose(n) }) { if (n == me.chosen) Glyph(R.drawable.ic_check, tint = MaterialTheme.colorScheme.primary) } }
@@ -75,16 +69,23 @@ fun MoreScreen() {
         Group {
             Line("Оформление", text = "Цвет, форма, размер, значок", icon = R.drawable.ic_palette, onClick = { Nav.go(Screen.Look) })
             Line("Приватность", text = "Замок, скрытие оценок, слежка на сайте", icon = R.drawable.ic_shield, onClick = { Nav.go(Screen.Privacy) })
-            Line("Оценки и уведомления", text = "Как считать четверть, проверка новых", icon = R.drawable.ic_star, onClick = { Nav.go(Screen.Rules) })
+            Line("Оценки и уведомления", text = "Как считать четверть, что напоминать", icon = R.drawable.ic_star, onClick = { Nav.go(Screen.Rules) })
         }
         Group {
             Line("Сайт BilimClass", text = "Тесты, чаты и всё, чего нет в приложении", icon = R.drawable.ic_public, onClick = { Nav.go(Screen.Site) })
+            Line("Не видно оценок", text = "Скопировать отчёт для разработчика", icon = R.drawable.ic_bug_report, onClick = {
+                Data.report { text -> Sheets.show {
+                    SheetTitle("Отчёт", "Только названия полей и количество. Имён, предметов и самих оценок в нём нет.")
+                    Text(text, Modifier.weight(1f, false).clip(LocalForm.current.shape(20)).background(MaterialTheme.colorScheme.surfaceContainerHigh).verticalScroll(rememberScrollState()).padding(14.dp), style = MaterialTheme.typography.bodySmall)
+                    BigButton("Скопировать", Modifier.fillMaxWidth(), R.drawable.ic_content_copy) { copyText(context, text); Sheets.hide() }
+                } }
+            })
             Line("Исходный код", text = "AGPL-3.0, на GitHub", icon = R.drawable.ic_code, onClick = { askLink(context, "https://github.com/pyfoldek/yoloclass") })
             Line("YoloClass ${BuildConfig.VERSION_NAME}", text = "Неофициальное приложение, с BilimClass не связано", icon = R.drawable.ic_info)
         }
         Group {
-            Line(if (me.demo) "Закончить пример" else "Выйти", text = if (me.demo) null else "Всё сохранённое сотрётся с телефона", icon = R.drawable.ic_lock, onClick = {
-                if (me.demo) { Nav.tab(Screen.Today); Data.leave() } else Sheets.show {
+            Line("Выйти", text = "Всё сохранённое сотрётся с телефона", icon = R.drawable.ic_lock, onClick = {
+                Sheets.show {
                     SheetTitle("Выйти?", "С телефона сотрутся вход, дневник, оценки, свои задания и цели. На сайте ничего не изменится.")
                     BigButton("Выйти и стереть", Modifier.fillMaxWidth(), R.drawable.ic_delete) { Sheets.hide(); Nav.tab(Screen.Today); Data.leave() }
                     BigButton("Остаться", Modifier.fillMaxWidth(), quiet = true) { Sheets.hide() }
@@ -107,9 +108,9 @@ fun LookScreen() = Page("Оформление") {
     val host = LocalHost.current
     val today = java.time.LocalDate.now()
     // what is changed below is seen here at once
-    Column(verticalArrangement = Arrangement.spacedBy(LocalForm.current.space(6))) {
-        LessonRow(Lesson("look1", "Алгебра", 480, 525, "204", "Ахметова Г. С.", "Квадратные уравнения", "§ 14, № 312–316"), today, true)
-        LessonRow(Lesson("look2", "Физика", 530, 575, "310", "Ким В. А.", "Закон Ома", "Задачи 1–5 после параграфа", kind = Kind.Sor), today)
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        val some = Data.weeks.values.flatten().firstOrNull { it.lessons.size > 1 }?.lessons.orEmpty().take(2)
+        some.forEachIndexed { n, l -> LessonRow(l, today, n == 0, piece(n, some.size)) }
     }
     Group(title = "Цвет") {
         LazyRow(Modifier.padding(vertical = 8.dp), contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -135,6 +136,7 @@ fun LookScreen() = Page("Оформление") {
         Pickers("Открывать первым", listOf("Сегодня" to 0, "Дневник" to 1, "Оценки" to 2, "Задания" to 3), Prefs.start) { Prefs.start = it }
         Toggle("Время до звонка", Prefs.showNow, icon = R.drawable.ic_timer) { Prefs.showNow = it }
         Toggle("Новые оценки", Prefs.showNew, icon = R.drawable.ic_notifications) { Prefs.showNew = it }
+        Toggle("Ближайшие СОР и СОЧ", Prefs.showWorks, icon = R.drawable.ic_event) { Prefs.showWorks = it }
         Toggle("Сколько заданий осталось", Prefs.showTasks, icon = R.drawable.ic_fact_check) { Prefs.showTasks = it }
     }
     Group(title = "Значок приложения") {
@@ -151,7 +153,7 @@ fun LookScreen() = Page("Оформление") {
 fun PrivacyScreen() = Page("Приватность") {
     val host = LocalHost.current
     Group(title = "Экран") {
-        Toggle("Спрятать оценки", Prefs.hide, "То же, что глаз наверху экранов", R.drawable.ic_visibility_off) { Prefs.hide = it }
+        Toggle("Спрятать оценки", Prefs.hide, "То же, что глаз в оценках", R.drawable.ic_visibility_off) { Prefs.hide = it }
         Toggle("Замок на приложении", Prefs.lock, "Отпечаток или код экрана при каждом входе", R.drawable.ic_lock) { on ->
             if (on && !host.getSystemService(KeyguardManager::class.java).isDeviceSecure) Data.say("Сначала поставь код на экран телефона")
             else host.askPerson("Подтверди, что это ты", fail = Data::say) { Prefs.lock = on }
@@ -179,6 +181,7 @@ fun RulesScreen() = Page("Оценки и уведомления") {
             else host.askNotify { ok -> if (ok) { Prefs.watch = n; Watch.plan() } else Data.say("Без разрешения уведомлений не будет") }
         }
         Toggle("Оценка в уведомлении", Prefs.tell, "Иначе там будет только число новых", R.drawable.ic_visibility) { Prefs.tell = it }
+        Toggle("Напоминать про СОР и СОЧ", Prefs.remind, "Накануне днём, если включена проверка", R.drawable.ic_event) { Prefs.remind = it }
         Line("Без сервисов Google", text = "Телефон сам спрашивает сайт, поэтому уведомление может немного опоздать", icon = R.drawable.ic_info)
     }
     Group(title = "Как считать четверть") {

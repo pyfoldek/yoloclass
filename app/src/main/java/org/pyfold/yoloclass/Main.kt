@@ -57,7 +57,7 @@ sealed interface Screen {
     data class About(val subject: String, val term: Int) : Screen
 }
 
-val tabs = listOf(Screen.Today, Screen.Diary, Screen.Marks, Screen.Tasks, Screen.More)
+val tabs = listOf(Screen.Today, Screen.Diary, Screen.Marks, Screen.Tasks)
 
 object Nav {
     val stack = mutableStateListOf<Screen>(Screen.Today)
@@ -116,7 +116,7 @@ class MainActivity : ComponentActivity() {
         take(intent)
     }
 
-    private fun take(i: Intent?) { if (i?.action == "marks") Nav.tab(Screen.Marks) }
+    private fun take(i: Intent?) { when (i?.action) { "marks" -> Nav.tab(Screen.Marks); "today" -> Nav.tab(Screen.Today) } }
 
     override fun onStart() { super.onStart(); away = false }
 

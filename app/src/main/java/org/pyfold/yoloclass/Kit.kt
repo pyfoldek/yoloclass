@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,9 +21,9 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -32,6 +33,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import org.pyfold.yoloclass.design.Glyph
 import org.pyfold.yoloclass.design.LocalForm
 import java.time.LocalDate
 import java.time.LocalTime
@@ -52,7 +54,7 @@ fun plural(n: Int, one: String, few: String, many: String): String {
 }
 
 fun num(v: Double): String = if (v == Math.rint(v)) v.toInt().toString() else String.format(RU, "%.1f", v)
-fun percent(v: Double): String = String.format(RU, "%.0f %%", Math.floor(v))
+fun percent(v: Double): String = String.format(RU, "%.0f %%", Math.rint(v))
 fun clock(m: Int): String = "%d:%02d".format(m / 60, m % 60)
 fun span(m: Int): String = if (m < 60) "$m мин" else "${m / 60} ч" + if (m % 60 > 0) " ${m % 60} мин" else ""
 fun times(l: Lesson) = if (l.from < 0) "" else if (l.to < 0) clock(l.from) else "${clock(l.from)} – ${clock(l.to)}"
@@ -76,24 +78,48 @@ fun nowMinutes(): Int {
 }
 fun minute() = LocalTime.now().let { it.hour * 60 + it.minute }
 
-/** Pairs for the gradients of the round badges, light above and deep below, as in Yologram. */
+/** A light and a deep tone of every colour a subject may have. */
 val paints = listOf(
     0xFFF0716B to 0xFFD9423F, 0xFFF5B95C to 0xFFE08A34, 0xFFB39DF5 to 0xFF8168CF, 0xFF7CCB7A to 0xFF439A4C,
     0xFF5CC8C0 to 0xFF2C8F8C, 0xFF6FA8F5 to 0xFF3C74D0, 0xFFF08DB8 to 0xFFCF4F86, 0xFF8FA3B8 to 0xFF5D7186,
 )
 
-fun paintOf(subject: String): Int = Mine.look(subject).color.takeIf { it in paints.indices } ?: Math.floorMod(subject.lowercase().hashCode(), paints.size)
+fun paintOf(subject: String): Int = Mine.look(subject).color.takeIf { it in paints.indices } ?: signOf(subject)?.paint ?: Math.floorMod(subject.lowercase().hashCode(), paints.size)
 
+/** The icon of a subject on a quiet tint of its colour, or the letter or emoji the person has chosen. */
 @Composable
-fun Face(subject: String, modifier: Modifier = Modifier, size: Dp = 54.dp) {
+fun Face(subject: String, modifier: Modifier = Modifier, size: Dp = 50.dp) {
     val c = MaterialTheme.colorScheme
-    val (from, to) = paints[paintOf(subject)]
-    val back = if (Prefs.mono) SolidColor(c.primaryContainer) else Brush.verticalGradient(listOf(Color(from), Color(to)))
-    val sign = Mine.look(subject).sign.ifBlank { titleOf(subject).take(1).uppercase() }
+    val (light, deep) = paints[paintOf(subject)]
+    val dark = c.background.luminance() < 0.5f
+    val back = if (Prefs.mono) c.primaryContainer else if (dark) Color(deep).copy(alpha = 0.34f) else Color(light).copy(alpha = 0.34f)
+    val ink = if (Prefs.mono) c.onPrimaryContainer else if (dark) lerp(Color(light), Color.White, 0.25f) else lerp(Color(deep), Color.Black, 0.3f)
+    val sign = Mine.look(subject).sign
     val shape = if (Prefs.face == 0) CircleShape else LocalForm.current.shape((size.value * 0.34f).toInt())
     Box(modifier.size(size).clip(shape).background(back).clearAndSetSemantics { }, Alignment.Center) {
-        Text(sign, color = if (Prefs.mono) c.onPrimaryContainer else Color.White, fontSize = (size.value * 0.42f / Prefs.size).sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        if (sign.isBlank()) Glyph(signOf(subject)?.icon ?: R.drawable.ic_menu_book, tint = ink, size = size * 0.54f)
+        else Text(sign, color = ink, fontSize = (size.value * 0.42f / Prefs.size).sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
+}
+
+/** Rows of one list look like one card cut into pieces: round outside, almost straight inside. */
+@Composable
+fun piece(n: Int, size: Int): Shape {
+    val f = LocalForm.current
+    val top = f.corner(if (n == 0) 28 else 7)
+    val low = f.corner(if (n == size - 1) 28 else 7)
+    return RoundedCornerShape(top, top, low, low)
+}
+
+/** A work with its points: "СОР 12/15". */
+@Composable
+fun WorkTag(m: Mark) {
+    val c = MaterialTheme.colorScheme
+    val (back, ink) = if (Prefs.hide) c.surfaceContainerHighest to c.onSurfaceVariant else gradeColors(m.percent)
+    Text(
+        "${m.kind.short} " + if (Prefs.hide) "•" else if (Prefs.percent) percent(m.percent) else "${num(m.value)}/${num(m.max)}",
+        Modifier.clip(LocalForm.current.shape(10)).background(back).padding(horizontal = 9.dp, vertical = 3.dp), color = ink, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+    )
 }
 
 /** Good is green, bad is red, and both stay readable on light and dark. */

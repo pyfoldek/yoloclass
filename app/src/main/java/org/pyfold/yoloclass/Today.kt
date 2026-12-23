@@ -39,12 +39,11 @@ fun Pull(onRefresh: () -> Unit, content: @Composable BoxScope.() -> Unit) {
     PullToRefreshBox(pulled, { pulled = true; onRefresh() }, Modifier.fillMaxSize(), content = content)
 }
 
-/** The eye and the search in the corner of the main screens. */
+/** Hides the marks from whoever looks over the shoulder. */
 @Composable
-fun Corner() {
+fun Eye() {
     if (Prefs.hide) RoundButton(R.drawable.ic_visibility_off, "Показать оценки") { Prefs.hide = false }
     else RoundButton(R.drawable.ic_visibility, "Спрятать оценки") { Prefs.hide = true }
-    RoundButton(R.drawable.ic_search, "Поиск") { Nav.go(Screen.Search) }
 }
 
 @Composable
@@ -52,21 +51,19 @@ fun Banner() {
     val c = MaterialTheme.colorScheme
     val t = Data.trouble
     val me = Data.me ?: return
-    val old = !me.demo && me.year != yearOf(LocalDate.now())
+    val old = me.year != yearOf(LocalDate.now())
     val text = when {
-        me.demo -> "Это пример с выдуманным учеником"
         t != null -> t.message!!
         old -> "Начался новый учебный год. Войди заново, чтобы увидеть новый класс"
         else -> return
     }
-    val login = me.demo || old || t?.login == true
-    val bad = !me.demo
+    val login = old || t?.login == true
     Row(
-        Modifier.fillMaxWidth().clip(LocalForm.current.shape(28)).background(if (bad) c.errorContainer else c.secondaryContainer).padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().clip(LocalForm.current.shape(28)).background(c.errorContainer).padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
-        val ink = if (bad) c.onErrorContainer else c.onSecondaryContainer
-        Glyph(if (bad) R.drawable.ic_warning else R.drawable.ic_info, tint = ink)
+        val ink = c.onErrorContainer
+        Glyph(R.drawable.ic_warning, tint = ink)
         Text(text, Modifier.weight(1f).padding(vertical = 8.dp), color = ink, style = MaterialTheme.typography.bodyMedium)
         if (login) Chip("Войти", true) { Nav.go(Screen.Login) }
     }
@@ -78,28 +75,29 @@ fun Tag(text: String, modifier: Modifier = Modifier) {
     Text(text, modifier.clip(CircleShape).background(c.tertiaryContainer).padding(horizontal = 9.dp, vertical = 2.dp), color = c.onTertiaryContainer, style = MaterialTheme.typography.labelMedium, maxLines = 1)
 }
 
-/** One lesson looks like one chat of Yologram: a round badge, two lines, the time and the marks at the end. */
+/** A lesson in one glance: what, what is set, when, and the mark if there is one. */
 @Composable
-fun LessonRow(l: Lesson, date: LocalDate, now: Boolean = false) {
+fun LessonRow(l: Lesson, date: LocalDate, now: Boolean = false, shape: Shape = LocalForm.current.shape(28)) {
     val c = MaterialTheme.colorScheme
     val form = LocalForm.current
-    val first = when (Prefs.second) { 1 -> l.theme.ifBlank { l.homework }; 2 -> l.teacher; else -> l.homework.ifBlank { l.theme } }
+    val text = when (Prefs.second) { 1 -> l.theme.ifBlank { l.homework }; 2 -> l.teacher; else -> l.homework }.replace('\n', ' ')
     val back by animateColorAsState(if (now) c.primaryContainer else c.surfaceContainer, Motion.fade(), label = "row")
-    Tile(Modifier.fillMaxWidth(), back, form.shape(28), PaddingValues(horizontal = 12.dp, vertical = form.space(11)), { Sheets.show { LessonSheet(l, date) } }) {
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
+    val quiet = if (now) c.onPrimaryContainer else c.onSurfaceVariant
+    Tile(Modifier.fillMaxWidth(), back, shape, PaddingValues(start = 12.dp, end = 16.dp, top = form.space(10), bottom = form.space(10)), { Sheets.show { LessonSheet(l, date) } }) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 50.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             Face(l.subject)
-            Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(titleOf(l.subject), Modifier.weight(1f, false), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (l.kind != Kind.Plain) Tag(l.kind.short)
-                }
-                Text(first.replace('\n', ' ').ifBlank { "Без задания" }, color = c.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f)) {
+                Text(titleOf(l.subject), color = if (now) c.onPrimaryContainer else c.onSurface, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (text.isNotBlank()) Text(text, color = quiet, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                if (l.from >= 0) Text(clock(l.from), color = c.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (l.from >= 0) Text(clock(l.from), color = quiet, style = MaterialTheme.typography.labelLarge)
                 val marks = Data.scores[l.id].orEmpty()
-                if (marks.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { marks.forEach { Bubble(it) } }
-                else if (l.room.isNotBlank()) Text(l.room, Modifier.widthIn(max = 84.dp), color = c.onSurfaceVariant, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val works = marks.filter { it.kind != Kind.Plain }
+                works.forEach { WorkTag(it) }
+                if (works.isEmpty() && l.kind != Kind.Plain) Tag(l.kind.short)
+                marks.filter { it.kind == Kind.Plain }.takeIf { it.isNotEmpty() }?.let { list -> Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { list.forEach { Bubble(it) } } }
+                if (marks.isEmpty() && l.kind == Kind.Plain && l.room.isNotBlank()) Text(l.room, Modifier.widthIn(max = 90.dp), color = quiet, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -112,7 +110,7 @@ fun ColumnScope.LessonSheet(l: Lesson, date: LocalDate) {
         Face(l.subject, size = 64.dp)
         Column(Modifier.weight(1f)) {
             Text(titleOf(l.subject), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(listOf(dayName(date), times(l)).filter { it.isNotBlank() }.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            Text(listOf(dayName(date), times(l), l.room).filter { it.isNotBlank() }.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
     }
     Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
@@ -126,7 +124,6 @@ fun ColumnScope.LessonSheet(l: Lesson, date: LocalDate) {
         Group {
             if (l.theme.isNotBlank()) Line(l.theme, text = "Тема", icon = R.drawable.ic_auto_stories)
             if (l.teacher.isNotBlank()) Line(l.teacher, text = "Учитель", icon = R.drawable.ic_people)
-            if (l.room.isNotBlank()) Line(l.room, text = "Кабинет", icon = R.drawable.ic_home)
             Line("Оценки по предмету", icon = R.drawable.ic_star, onClick = { Sheets.hide(); Data.termOn(date)?.let { Nav.go(Screen.About(l.subject, it.number)) } })
         }
     }
@@ -143,7 +140,7 @@ fun MarkLine(m: Mark, subject: Boolean = true) {
     Line(
         if (subject) titleOf(m.subject) else m.kind.title,
         text = listOfNotNull(m.date?.let(::dayName), if (subject) m.kind.title else null, if (Prefs.hide) null else m.note.ifBlank { null }).joinToString(" · "),
-        lead = { if (subject) Face(m.subject, size = 46.dp) else Badge(R.drawable.ic_star) },
+        lead = { if (subject) Face(m.subject) else Badge(if (m.kind == Kind.Plain) R.drawable.ic_star else R.drawable.ic_trophy) },
     ) { if (new) Tag("Новая"); Bubble(m) }
 }
 
@@ -155,23 +152,27 @@ fun TodayScreen() {
     val monday = today.monday()
     val now = nowMinutes()
     LaunchedEffect(Data.me, monday) { Data.week(monday); Data.week(monday.plusWeeks(1)); Data.marks() }
+    val works = soon(Data.term?.let { Data.marks[it.number] }.orEmpty(), Data.weeks.values.flatten(), today).filter { it.date!! <= today.plusDays(14) }
     val days = Data.weeks[monday].orEmpty() + Data.weeks[monday.plusWeeks(1)].orEmpty()
     val here = days.firstOrNull { it.date == today }
     val day = nextDay(days, today, now)
     Pull({ Data.week(monday, true); Data.week(monday.plusWeeks(1), true); Data.marks(force = true) }) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = room(true), verticalArrangement = Arrangement.spacedBy(LocalForm.current.space(6))) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = room(true), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             item("title") {
-                Title(weekday(today)) { Corner() }
-                Text(listOfNotNull(dayMonth(today), Data.me?.pupil?.className?.ifBlank { null }).joinToString(" · "), Modifier.padding(start = 12.dp, bottom = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+                Title(weekday(today), dayMonth(today)) {
+                    RoundButton(R.drawable.ic_search, "Поиск") { Nav.go(Screen.Search) }
+                    RoundButton(R.drawable.ic_settings, "Настройки") { Nav.go(Screen.More) }
+                }
             }
-            item("banner") { Banner() }
+            item("banner") { Box(Modifier.padding(bottom = 5.dp)) { Banner() } }
             if (Prefs.showNow && days.isNotEmpty()) item("now") { NowCard(here, day, now) }
             if (Prefs.showNew && Data.news.isNotEmpty()) item("news") { News() }
+            if (Prefs.showWorks && works.isNotEmpty()) item("works") { WorksCard(works) }
             if (Prefs.showTasks && day != null) item("tasks") { TasksCard(days, today) }
             if (day != null) {
                 item("head") { Head(dayName(day.date), plural(day.lessons.size, "урок", "урока", "уроков")) { Nav.diary(day.date) } }
                 val at = if (day.date == today) day.lessons.firstOrNull { now in it.from until it.to } else null
-                items(day.lessons, { it.id }) { LessonRow(it, day.date, it == at) }
+                itemsIndexed(day.lessons, { _, l -> l.id }) { n, l -> LessonRow(l, day.date, l == at, piece(n, day.lessons.size)) }
             } else item("none") {
                 if (Data.busy > 0) Empty(R.drawable.ic_refresh, "Загружаю уроки") else Empty(R.drawable.ic_auto_awesome, "Уроков нет", "Ни сегодня, ни на следующей неделе")
             }
@@ -218,33 +219,48 @@ private fun NowCard(here: Day?, next: Day?, now: Int) {
         }
         else -> { top = "Отдых"; big = "Уроков нет"; text = "Можно выдохнуть" }
     }
-    val ring = at != null || soon != null
-    val shown by animateFloatAsState(part, Motion.fade(), label = "ring")
-    Row(
-        Modifier.fillMaxWidth().clip(LocalForm.current.shape(36)).background(c.primaryContainer).padding(20.dp).semantics(mergeDescendants = true) { },
-        Arrangement.spacedBy(18.dp), Alignment.CenterVertically,
+    val shown by animateFloatAsState(1f - part, Motion.fade(), label = "part")
+    Column(
+        Modifier.padding(bottom = 5.dp).fillMaxWidth().clip(LocalForm.current.shape(32)).background(c.primaryContainer).padding(horizontal = 22.dp, vertical = 18.dp).semantics(mergeDescendants = true) { },
+        Arrangement.spacedBy(2.dp),
     ) {
-        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-            Text(top, color = c.onPrimaryContainer.copy(alpha = 0.8f), style = MaterialTheme.typography.titleSmall)
-            Text(big, color = c.onPrimaryContainer, style = MaterialTheme.typography.headlineLarge)
-            Text(text, color = c.onPrimaryContainer, style = MaterialTheme.typography.bodyLarge)
-        }
-        if (ring) Box(Modifier.size(84.dp), Alignment.Center) {
-            Canvas(Modifier.fillMaxSize().padding(5.dp)) {
-                val s = Stroke(10.dp.toPx(), cap = StrokeCap.Round)
-                drawArc(c.onPrimaryContainer.copy(alpha = 0.16f), 0f, 360f, false, style = s)
-                drawArc(c.primary, -90f, 360f * shown, false, style = s)
-            }
-            Glyph(if (at != null) R.drawable.ic_menu_book else R.drawable.ic_timer, tint = c.onPrimaryContainer, size = 30.dp)
-        } else Glyph(R.drawable.ic_auto_awesome, tint = c.primary, size = 44.dp)
+        Text(top, color = c.onPrimaryContainer.copy(alpha = 0.8f), style = MaterialTheme.typography.titleSmall)
+        Text(big, color = c.onPrimaryContainer, style = MaterialTheme.typography.displaySmall)
+        Text(text, color = c.onPrimaryContainer, style = MaterialTheme.typography.bodyLarge)
+        // the line fills up towards the bell; before the first lesson there is nothing to measure
+        if (at != null || soon != null && before != null) Bar(shown, c.primary, c.onPrimaryContainer.copy(alpha = 0.16f), Modifier.padding(top = 12.dp))
     }
+}
+
+@Composable
+fun Bar(part: Float, color: Color, back: Color, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(back)) { Box(Modifier.fillMaxHeight().fillMaxWidth(part.coerceIn(0f, 1f)).clip(CircleShape).background(color)) }
+}
+
+/** Works of the next two weeks, the nearest first. */
+@Composable
+private fun WorksCard(list: List<Work>) {
+    Group(Modifier.padding(bottom = 5.dp)) {
+        list.take(3).forEach { WorkLine(it) }
+        if (list.size > 3) Line("Ещё ${list.size - 3}", icon = R.drawable.ic_event, onClick = { MarksView.works = true; Nav.tab(Screen.Marks) })
+    }
+}
+
+@Composable
+fun WorkLine(w: Work, subject: Boolean = true) {
+    val days = w.date?.let { java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), it) }
+    Line(
+        if (subject) titleOf(w.subject) else w.kind.title,
+        text = when { days == null -> "Без даты"; days < 0 -> dayName(w.date) + ", оценки ещё нет"; days > 1 -> dayName(w.date) + ", через " + plural(days.toInt(), "день", "дня", "дней"); else -> dayName(w.date) },
+        lead = { if (subject) Face(w.subject) else Badge(R.drawable.ic_event) },
+    ) { Tag(w.kind.short) }
 }
 
 @Composable
 private fun News() {
     val list = Data.marks.values.flatten().flatMap { it.marks }.filter { it.id in Data.news }.sortedByDescending { it.date }
     if (list.isEmpty()) return
-    Group {
+    Group(Modifier.padding(bottom = 5.dp)) {
         Line(plural(list.size, "новая оценка", "новые оценки", "новых оценок"), icon = R.drawable.ic_notifications) { Chip("Понятно", false) { Data.seen() } }
         list.take(4).forEach { MarkLine(it) }
     }
@@ -258,12 +274,12 @@ private fun TasksCard(days: List<Day>, today: LocalDate) {
     val done = list.count { it.task in Mine.done }
     val c = MaterialTheme.colorScheme
     val part by animateFloatAsState(done.toFloat() / list.size, Motion.fade(), label = "done")
-    Tile(Modifier.fillMaxWidth(), onClick = { Nav.tab(Screen.Tasks) }) {
+    Tile(Modifier.padding(bottom = 5.dp).fillMaxWidth(), onClick = { Nav.tab(Screen.Tasks) }) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Badge(if (done == list.size) R.drawable.ic_done_all else R.drawable.ic_fact_check)
             Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
-                Text(if (done == list.size) "Всё сделано" else "Задания: ${dayName(next.date).lowercase()}", style = MaterialTheme.typography.titleMedium)
-                Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(c.surfaceContainerHighest)) { Box(Modifier.fillMaxHeight().fillMaxWidth(part).clip(CircleShape).background(c.primary)) }
+                Text(if (done == list.size) "Всё сделано" else "Задания на " + if (next.date == today.plusDays(1)) "завтра" else dayMonth(next.date), style = MaterialTheme.typography.titleMedium)
+                Bar(part, c.primary, c.surfaceContainerHighest)
             }
             Text("$done из ${list.size}", style = MaterialTheme.typography.labelLarge)
         }

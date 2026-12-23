@@ -63,7 +63,6 @@ fun Welcome() {
         }
         Spacer(Modifier.height(4.dp))
         BigButton("Войти", Modifier.fillMaxWidth(), R.drawable.ic_arrow_forward) { Nav.go(Screen.Login) }
-        BigButton("Посмотреть на примере", Modifier.fillMaxWidth(), R.drawable.ic_auto_awesome, quiet = true) { Data.enter(Demo.account()) }
         Text("Неофициальное приложение, с BilimClass не связано", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
     }
 }

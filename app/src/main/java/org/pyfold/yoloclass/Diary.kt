@@ -46,13 +46,10 @@ fun DiaryScreen() {
     LaunchedEffect(Data.me, monday) { Data.week(monday); Data.marks(Data.termOn(date)?.number) }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.statusBarsPadding().padding(horizontal = 12.dp)) {
-            Title(dayName(date).substringBefore(',')) { Corner() }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val day = Data.weeks[monday]?.firstOrNull { it.date == date }
-                Text("${dayMonth(date)}, неделя с ${dayMonth(monday)}", Modifier.weight(1f).padding(start = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (date != today) Chip("К сегодня", false) { scope.launch { if (Math.abs(page(date) - MIDDLE) < 8) pager.animateScrollToPage(MIDDLE) else pager.scrollToPage(MIDDLE) } }
+            val day = Data.weeks[monday]?.firstOrNull { it.date == date }
+            Title(weekday(date), dayMonth(date)) {
+                if (date != today) Chip("Сегодня", false) { scope.launch { if (Math.abs(page(date) - MIDDLE) < 8) pager.animateScrollToPage(MIDDLE) else pager.scrollToPage(MIDDLE) } }
                 else if (day != null && day.lessons.isNotEmpty()) RoundButton(R.drawable.ic_share, "Отправить день") { shareText(context, dayText(day)) }
-                else Spacer(Modifier.height(52.dp))
             }
             WeekStrip(monday, date, today) { scope.launch { pager.animateScrollToPage(page(it)) } }
         }
@@ -62,7 +59,7 @@ fun DiaryScreen() {
             val day = list?.firstOrNull { it.date == d }
             val now = nowMinutes()
             Pull({ Data.week(d.monday(), true); Data.marks(Data.termOn(d)?.number, true) }) {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = room(), verticalArrangement = Arrangement.spacedBy(LocalForm.current.space(6))) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = room(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     if (Data.trouble != null) item { Banner() }
                     if (day == null || day.lessons.isEmpty()) item {
                         when {
@@ -70,7 +67,7 @@ fun DiaryScreen() {
                             list == null -> Empty(R.drawable.ic_public, "Эта неделя ещё не загружена", "Открой её, когда будет связь, и она останется в телефоне")
                             else -> Empty(R.drawable.ic_auto_awesome, if (day?.holiday == true) "Праздник" else "Уроков нет")
                         }
-                    } else items(day.lessons, { it.id }) { LessonRow(it, d, d == today && now in it.from until it.to) }
+                    } else itemsIndexed(day.lessons, { _, l -> l.id }) { i, l -> LessonRow(l, d, d == today && now in l.from until l.to, piece(i, day.lessons.size)) }
                 }
             }
         }
@@ -111,10 +108,9 @@ fun TasksScreen() {
     var all by rememberSaveable { mutableStateOf(false) }
     val dates = (days.filter { d -> d.lessons.any { it.homework.isNotBlank() } }.map { it.date } + Mine.tasks.map { maxOf(it.date, today) }).distinct().sorted()
     Pull({ Data.week(monday, true); Data.week(monday.plusWeeks(1), true) }) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = room(true), verticalArrangement = Arrangement.spacedBy(LocalForm.current.space(6))) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = room(true), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             item("title") {
                 Title("Задания") {
-                    RoundButton(R.drawable.ic_search, "Поиск") { Nav.go(Screen.Search) }
                     RoundButton(R.drawable.ic_add, "Своё задание", color = MaterialTheme.colorScheme.primaryContainer) { Sheets.show { NewTask(days) } }
                 }
             }
@@ -127,8 +123,9 @@ fun TasksScreen() {
                 if (left.isEmpty() && own.isEmpty()) continue
                 shown++
                 item("d$d") { Head(dayName(d), "${lessons.count { it.task in Mine.done }} из ${lessons.size}") { Nav.diary(d) } }
-                items(own, { "o${it.id}" }) { t -> TaskRow(Modifier.animateItem(), t.text, "Своё задание", false, { Glyph(R.drawable.ic_sticky_note_2, tint = MaterialTheme.colorScheme.primary, size = 30.dp) }, {}) { Mine.drop(t) } }
-                items(left, { "l${it.id}" }) { l -> TaskRow(Modifier.animateItem(), titleOf(l.subject), l.homework, l.task in Mine.done, { Face(l.subject, size = 46.dp) }, { Sheets.show { LessonSheet(l, d) } }) { Mine.flip(l.task) } }
+                val size = own.size + left.size
+                itemsIndexed(own, { _, t -> "o${t.id}" }) { n, t -> TaskRow(Modifier.animateItem(), piece(n, size), t.text, "Своё задание", false, { Glyph(R.drawable.ic_sticky_note_2, tint = MaterialTheme.colorScheme.primary, size = 30.dp) }, {}) { Mine.drop(t) } }
+                itemsIndexed(left, { _, l -> "l${l.id}" }) { n, l -> TaskRow(Modifier.animateItem(), piece(own.size + n, size), titleOf(l.subject), l.homework, l.task in Mine.done, { Face(l.subject) }, { Sheets.show { LessonSheet(l, d) } }) { Mine.flip(l.task) } }
             }
             if (shown == 0) item("none") {
                 if (days.isEmpty() && Data.busy > 0) Empty(R.drawable.ic_refresh, "Загружаю задания") else Empty(R.drawable.ic_done_all, "Всё сделано", "Новые задания появятся здесь сами")
@@ -138,15 +135,15 @@ fun TasksScreen() {
 }
 
 @Composable
-private fun TaskRow(modifier: Modifier, title: String, text: String, done: Boolean, lead: @Composable () -> Unit, open: () -> Unit, flip: () -> Unit) {
+private fun TaskRow(modifier: Modifier, shape: Shape, title: String, text: String, done: Boolean, lead: @Composable () -> Unit, open: () -> Unit, flip: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val form = LocalForm.current
-    Tile(modifier.fillMaxWidth(), padding = PaddingValues(start = 14.dp, end = 6.dp, top = form.space(8), bottom = form.space(8)), onClick = open) {
+    Tile(modifier.fillMaxWidth(), shape = shape, padding = PaddingValues(start = 12.dp, end = 6.dp, top = form.space(8), bottom = form.space(8)), onClick = open) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-            Box(Modifier.size(46.dp), Alignment.Center) { lead() }
+            Box(Modifier.size(50.dp), Alignment.Center) { lead() }
             Column(Modifier.weight(1f).alpha(if (done) 0.55f else 1f)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(text, color = c.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis, textDecoration = if (done) TextDecoration.LineThrough else null)
+                Text(text, color = c.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis, textDecoration = if (done) TextDecoration.LineThrough else null)
             }
             Box(Modifier.size(52.dp).clip(CircleShape).toggleBox(done, flip), Alignment.Center) {
                 val back by animateColorAsState(if (done) c.primary else c.surfaceContainerHighest, Motion.fade(), label = "check")
@@ -181,11 +178,11 @@ fun SearchScreen() {
     Column(Modifier.fillMaxSize().imePadding()) {
         Header("Поиск")
         Field(text, "Предмет, тема, задание, учитель", Modifier.padding(horizontal = 12.dp), R.drawable.ic_search) { text = it }
-        LazyColumn(Modifier.weight(1f), contentPadding = room(), verticalArrangement = Arrangement.spacedBy(LocalForm.current.space(6))) {
+        LazyColumn(Modifier.weight(1f), contentPadding = room(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             if (found.isEmpty()) item { Empty(R.drawable.ic_search, if (word.length < 2) "Поиск по дневнику" else "Ничего не нашлось", "Ищет в неделях, которые уже загружены в телефон. Работает без интернета") }
             found.groupBy { it.first }.forEach { (d, list) ->
                 item("h$d") { Head(dayName(d), "") { Nav.diary(d) } }
-                items(list, { it.second.id }) { LessonRow(it.second, d) }
+                itemsIndexed(list, { _, p -> p.second.id }) { n, p -> LessonRow(p.second, d, shape = piece(n, list.size)) }
             }
         }
     }

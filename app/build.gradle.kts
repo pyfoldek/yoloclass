@@ -10,8 +10,8 @@ android {
         applicationId = "org.pyfold.yoloclass"
         minSdk = 30
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
     }
     val keystore = System.getenv("YOLOCLASS_KEYSTORE")
     if (!keystore.isNullOrEmpty()) {
@@ -36,6 +36,7 @@ android {
         compose = true
         buildConfig = true
     }
+    testOptions.unitTests.isIncludeAndroidResources = true
     packaging.resources.excludes += "META-INF/**.version"
     dependenciesInfo { includeInApk = false }
 }
@@ -47,5 +48,6 @@ dependencies {
     implementation(libs.coroutines)
     implementation(libs.webkit)
     testImplementation(libs.junit)
+    testImplementation("org.robolectric:robolectric:4.16.1")
     testImplementation("org.json:json:20250517")
 }

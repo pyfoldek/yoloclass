@@ -40,7 +40,7 @@ class Widget : AppWidgetProvider() {
             val today = LocalDate.now()
             val now = LocalTime.now().let { it.hour * 60 + it.minute }
             val a = Data.account()
-            val days = if (a == null) emptyList() else listOf(today.monday(), today.monday().plusWeeks(1)).flatMap { w -> if (a.demo) Parse.week(w, Demo.diary(w), null) else Data.remembered(a, w).orEmpty() }
+            val days = if (a == null) emptyList() else listOf(today.monday(), today.monday().plusWeeks(1)).flatMap { w -> Data.remembered(a, w).orEmpty() }
             val day = nextDay(days, today, now)
             // when only the widget is alive the names given by the person are not loaded yet
             if (a != null && Data.me == null) Data.names(a)
