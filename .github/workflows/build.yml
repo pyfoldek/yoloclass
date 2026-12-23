@@ -1,0 +1,74 @@
+name: Build APK
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      walk:
+        description: Walk through the app on an emulator
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build
+        env:
+          KEYSTORE: ${{ secrets.KEYSTORE_BASE64 }}
+          YOLOCLASS_KEYSTORE: ${{ runner.temp }}/yoloclass.jks
+          YOLOCLASS_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE"
+          echo "$KEYSTORE" | base64 -d > "$YOLOCLASS_KEYSTORE"
+          ./gradlew :app:testDebugUnitTest :app:assembleRelease --console=plain
+          cp app/build/outputs/apk/release/app-release.apk YoloClass.apk
+      - name: Look into the APK
+        run: |
+          TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$TOOLS/apksigner" verify --print-certs YoloClass.apk
+          "$TOOLS/aapt2" dump permissions YoloClass.apk
+          ls -l YoloClass.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: YoloClass, path: YoloClass.apk, if-no-files-found: error }
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mv YoloClass.apk "YoloClass-${GITHUB_REF_NAME#v}.apk"
+          sha256sum YoloClass-*.apk
+          gh release create "$GITHUB_REF_NAME" YoloClass-*.apk --title "YoloClass ${GITHUB_REF_NAME#v}" --notes-file NOTES.md
+
+  walk:
+    if: inputs.walk
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: YoloClass }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_7
+          disable-animations: true
+          script: python3 tools/walk.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: walk, path: walk, if-no-files-found: ignore }

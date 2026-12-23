@@ -1,0 +1,7 @@
+<resources>
+    <color name="back">#141218</color>
+    <color name="widget_back">#211F26</color>
+    <color name="widget_now">#4F378B</color>
+    <color name="widget_ink">#E6E0E9</color>
+    <color name="widget_soft">#CAC4D0</color>
+</resources>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">YoloClass</string>
+    <string name="widget_name">Уроки</string>
+    <string name="widget_text">Уроки на сегодня, а вечером на завтра</string>
+</resources>
