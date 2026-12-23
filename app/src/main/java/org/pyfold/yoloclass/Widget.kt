@@ -41,7 +41,7 @@ class NextWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = Draw.later(this)
 }
 
-private object Draw {
+internal object Draw {
     fun later(w: AppWidgetProvider) {
         val wait = w.goAsync()
         Data.scope.launch(Dispatchers.IO) { try { all() } finally { wait?.finish() } }
@@ -75,7 +75,7 @@ private object Draw {
         v.setInt(R.id.icon, "setColorFilter", paints[paintOf(l.subject)].first.toInt())
     }
 
-    private fun schedule(c: Context, m: AppWidgetManager, id: Int, known: Boolean, days: List<Day>, usual: Day?, today: LocalDate, now: Int): RemoteViews {
+    fun schedule(c: Context, m: AppWidgetManager, id: Int, known: Boolean, days: List<Day>, usual: Day?, today: LocalDate, now: Int): RemoteViews {
         val v = RemoteViews(c.packageName, R.layout.widget)
         v.setOnClickPendingIntent(R.id.root, open(c))
         v.removeAllViews(R.id.rows)
@@ -106,7 +106,7 @@ private object Draw {
         return v
     }
 
-    private fun next(c: Context, known: Boolean, day: Day?, today: LocalDate, now: Int): RemoteViews {
+    fun next(c: Context, known: Boolean, day: Day?, today: LocalDate, now: Int): RemoteViews {
         val v = RemoteViews(c.packageName, R.layout.widget_next)
         v.setOnClickPendingIntent(R.id.root, open(c))
         val l = day?.lessons?.firstOrNull { day.date > today || it.to > now }

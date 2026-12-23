@@ -138,7 +138,7 @@ fun ColumnScope.LessonSheet(l: Lesson, date: LocalDate) {
 fun MarkLine(m: Mark, subject: Boolean = true) {
     val new = m.id in Data.news
     Line(
-        if (subject) titleOf(m.subject) else m.kind.title,
+        if (subject) titleOf(m.subject) else if (m.kind == Kind.Plain) m.kind.title else m.kind.short,
         text = listOfNotNull(m.date?.let(::dayName), if (subject) m.kind.title else null, if (Prefs.hide) null else m.note.ifBlank { null }).joinToString(" · "),
         lead = { if (subject) Face(m.subject) else Badge(if (m.kind == Kind.Plain) R.drawable.ic_star else R.drawable.ic_trophy) },
     ) { if (new) Tag("Новая"); Bubble(m) }
@@ -215,7 +215,7 @@ private fun NowCard(here: Day?, next: Day?, now: Int) {
             top = if (list.isEmpty()) "Сегодня без уроков" else "Уроки кончились"
             val f = next.lessons.first()
             big = if (f.from >= 0) "${dayName(next.date).substringBefore(',')} к ${clock(f.from)}" else dayName(next.date).substringBefore(',')
-            text = "Первым ${titleOf(f.subject)}" + (next.lessons.last().to.takeIf { it > 0 }?.let { ", домой в ${clock(it)}" } ?: "")
+            text = "Первый урок: ${titleOf(f.subject)}" + (next.lessons.maxOf { it.to }.takeIf { it > 0 }?.let { ", домой в ${clock(it)}" } ?: "")
         }
         else -> { top = "Отдых"; big = "Уроков нет"; text = "Можно выдохнуть" }
     }
@@ -248,10 +248,9 @@ private fun WorksCard(list: List<Work>) {
 
 @Composable
 fun WorkLine(w: Work, subject: Boolean = true) {
-    val days = w.date?.let { java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), it) }
     Line(
         if (subject) titleOf(w.subject) else w.kind.title,
-        text = when { days == null -> "Без даты"; days < 0 -> dayName(w.date) + ", оценки ещё нет"; days > 1 -> dayName(w.date) + ", через " + plural(days.toInt(), "день", "дня", "дней"); else -> dayName(w.date) },
+        text = w.date?.let(::dayName) ?: "Без даты",
         lead = { if (subject) Face(w.subject) else Badge(R.drawable.ic_event) },
     ) { Tag(w.kind.short) }
 }

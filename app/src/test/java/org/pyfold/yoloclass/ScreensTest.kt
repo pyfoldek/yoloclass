@@ -77,6 +77,20 @@ class ScreensTest {
         Nav.tab(Screen.Today); Nav.go(Screen.More); shot("7-more")
         Nav.go(Screen.Look); shot("8-look")
         Nav.go(Screen.Lessons); shot("9-lessons")
+        // the widgets are built by the same code that sends them to the home screen
+        val today = LocalDate.now()
+        val days = Data.weeks.toSortedMap().values.flatten().filter { it.lessons.isNotEmpty() }
+        val day = nextDay(days, today, 600)
+        val m = android.appwidget.AppWidgetManager.getInstance(activity)
+        for ((name, views, high) in listOf(Triple("w1-list", Draw.schedule(activity, m, 1, true, days, day, today, 600), 290), Triple("w2-next", Draw.next(activity, true, day, today, 600), 70))) {
+            val d = activity.resources.displayMetrics.density
+            val w = views.apply(activity, android.widget.FrameLayout(activity))
+            w.measure(android.view.View.MeasureSpec.makeMeasureSpec((330 * d).toInt(), android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec((high * d).toInt(), android.view.View.MeasureSpec.EXACTLY))
+            w.layout(0, 0, w.measuredWidth, w.measuredHeight)
+            val b = Bitmap.createBitmap(w.width, w.height, Bitmap.Config.ARGB_8888)
+            w.draw(Canvas(b))
+            File("build/screens/$mode-$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
         Nav.tab(Screen.Today)
         Data.weeks.clear(); Data.marks.clear(); Data.scores.clear()
         field<MutableState<Account?>>("me\$delegate").value = null

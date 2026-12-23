@@ -47,9 +47,20 @@ fun MarksScreen() {
                 }
             }
             item("terms") {
-                LazyRow(Modifier.padding(bottom = 5.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(Data.terms) { t -> Chip(t.title, !whole && t.number == number) { chosen = t.number } }
-                    item { Chip("Год", whole) { chosen = 0 } }
+                Row(Modifier.fillMaxWidth().padding(bottom = 5.dp), Arrangement.spacedBy(6.dp)) {
+                    val name = if (whole) "Год" else Data.terms.firstOrNull { it.number == number }?.title ?: "Четверть"
+                    Chip("$name ▾", false) {
+                        Sheets.show {
+                            SheetTitle("За какое время")
+                            Group {
+                                for ((n, t) in Data.terms.map { it.number to it.title } + (0 to "Год")) Line(t, onClick = { chosen = n; Sheets.hide() }) { if (n == if (whole) 0 else number) Glyph(R.drawable.ic_check, tint = MaterialTheme.colorScheme.primary) }
+                            }
+                        }
+                    }
+                    if (!whole) {
+                        Chip("Предметы", !MarksView.works, Modifier.weight(1f)) { MarksView.works = false }
+                        Chip("СОР, СОЧ", MarksView.works, Modifier.weight(1f)) { MarksView.works = true }
+                    }
                 }
             }
             item("banner") { Box(Modifier.padding(bottom = 5.dp)) { Banner() } }
@@ -60,12 +71,6 @@ fun MarksScreen() {
                 return@LazyColumn
             }
             if (list == null) { item { Empty(R.drawable.ic_refresh, if (Data.trouble == null) "Загружаю оценки" else "Оценки не загрузились") }; return@LazyColumn }
-            item("view") {
-                Row(Modifier.fillMaxWidth().padding(bottom = 5.dp), Arrangement.spacedBy(6.dp)) {
-                    Chip("Предметы", !MarksView.works, Modifier.weight(1f)) { MarksView.works = false }
-                    Chip("СОР и СОЧ", MarksView.works, Modifier.weight(1f)) { MarksView.works = true }
-                }
-            }
             if (MarksView.works) { works(list); return@LazyColumn }
             val with = list.map { it to Grades.total(it.marks, w) }
             if (with.any { it.second != null }) item("sum") { Summary(with) }
@@ -107,9 +112,8 @@ private fun Summary(with: List<Pair<Subject, Double?>>) {
             Text(listOfNotNull(hidden(percent(totals.average())), if (miss > 0) plural(miss, "пропуск", "пропуска", "пропусков") else null).joinToString(" · "), Modifier.padding(bottom = 7.dp), color = c.onPrimaryContainer, style = MaterialTheme.typography.bodyLarge)
         }
         // the shortest way to a better report
-        if (near.isNotEmpty() && !Prefs.hide) Text(
-            "Совсем близко: " + near.take(3).joinToString(", ") { (s, g, d) -> "${titleOf(s.name)} до $g ещё ${String.format(RU, "%.1f", d)} %" },
-            color = c.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium,
+        if (!Prefs.hide) for ((g, list) in near.groupBy { it.second }.toSortedMap(reverseOrder())) Text(
+            "Почти $g: " + list.take(3).joinToString(", ") { titleOf(it.first.name) }, color = c.onPrimaryContainer, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
     }
 }
