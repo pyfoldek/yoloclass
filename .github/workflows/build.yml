@@ -31,7 +31,7 @@ jobs:
         run: |
           test -n "$KEYSTORE"
           echo "$KEYSTORE" | base64 -d > "$YOLOCLASS_KEYSTORE"
-          ./gradlew :app:testDebugUnitTest :app:assembleRelease --console=plain
+          ./gradlew :app:testDebugUnitTest :app:assembleRelease --continue --console=plain
           cp app/build/outputs/apk/release/app-release.apk YoloClass.apk
       - name: Look into the APK
         run: |
