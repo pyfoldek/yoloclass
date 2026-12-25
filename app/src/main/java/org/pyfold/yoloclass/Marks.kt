@@ -1,5 +1,6 @@
 package org.pyfold.yoloclass
 
+import org.pyfold.yoloclass.design.slab
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -103,7 +104,7 @@ private fun Summary(with: List<Pair<Subject, Double?>>) {
     val totals = with.mapNotNull { it.second }
     val near = with.mapNotNull { (s, p) -> if (p == null || s.final.isNotBlank()) null else Grades.near(p)?.let { Triple(s, it.first, it.second) } }.sortedBy { it.third }
     val miss = with.sumOf { it.first.misses.size }
-    Column(Modifier.padding(bottom = 5.dp).fillMaxWidth().clip(LocalForm.current.shape(32)).background(c.primaryContainer).padding(horizontal = 22.dp, vertical = 18.dp), Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.padding(bottom = 5.dp).fillMaxWidth().slab(LocalForm.current.shape(32), c.primaryContainer).padding(horizontal = 22.dp, vertical = 18.dp), Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
                 Text("Средний балл", color = c.onPrimaryContainer.copy(alpha = 0.8f), style = MaterialTheme.typography.titleSmall)
@@ -133,7 +134,7 @@ private fun SubjectRow(s: Subject, p: Double?, modifier: Modifier, shape: Shape,
                 if (text.isNotEmpty()) Text(text, color = c.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.StartEllipsis)
                 if (s.works.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) { s.works.forEach { WorkTag(it) } }
             }
-            if (s.marks.any { it.id in Data.news }) Box(Modifier.size(10.dp).clip(CircleShape).background(c.primary))
+            if (s.marks.any { it.id in Data.news }) Box(Modifier.size(10.dp).slab(CircleShape, c.primary))
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 val final = s.final.toIntOrNull()
                 if (final != null) Bubble(s.final, if (final <= 2) 0.0 else Grades.floor(final), label = "за четверть ${s.final}")
@@ -157,7 +158,7 @@ private fun YearCard(r: YearRow, shape: Shape) {
                     for (g in r.terms) {
                         val n = g.toIntOrNull()
                         if (n != null) Bubble(g, if (n <= 2) 0.0 else Grades.floor(n))
-                        else Box(Modifier.size(38.dp).clip(LocalForm.current.shape(15)).background(c.surfaceContainerHighest), Alignment.Center) { Text(g.take(2), color = c.onSurfaceVariant, style = MaterialTheme.typography.labelMedium) }
+                        else Box(Modifier.size(38.dp).slab(LocalForm.current.shape(15), c.surfaceContainerHighest), Alignment.Center) { Text(g.take(2), color = c.onSurfaceVariant, style = MaterialTheme.typography.labelMedium) }
                     }
                 }
                 val more = listOfNotNull(r.exam.ifBlank { null }?.let { "Экзамен ${hidden(it)}" }, if (r.missed > 0) plural(r.missed, "пропуск", "пропуска", "пропусков") else null)
@@ -199,7 +200,7 @@ private fun Top(s: Subject, w: Weights, extra: List<Mark>) {
     val marks = s.marks + extra
     val p = Grades.total(marks, w)
     val shown by animateFloatAsState((p ?: 0.0).toFloat(), Motion.fade(), label = "percent")
-    Column(Modifier.fillMaxWidth().clip(LocalForm.current.shape(36)).background(c.primaryContainer).padding(20.dp), Arrangement.spacedBy(16.dp)) {
+    Column(Modifier.fillMaxWidth().slab(LocalForm.current.shape(36), c.primaryContainer).padding(20.dp), Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Face(s.name, size = 72.dp)
             Column(Modifier.weight(1f)) {
@@ -255,7 +256,7 @@ private fun lastMax(s: Subject, k: Kind) = s.marks.lastOrNull { it.kind == k }?.
 @Composable
 fun Stepper(title: String, value: Int, range: IntRange, modifier: Modifier = Modifier, step: Int = 1, set: (Int) -> Unit) {
     val c = MaterialTheme.colorScheme
-    Row(modifier.clip(LocalForm.current.shape(24)).background(c.surfaceContainerHigh).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.slab(LocalForm.current.shape(24), c.surfaceContainerHigh).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
         RoundButton(R.drawable.ic_remove, "$title меньше", Modifier.size(44.dp), color = c.surfaceContainerHighest) { set((value - step).coerceIn(range)) }
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(value.toString(), style = MaterialTheme.typography.titleLarge, maxLines = 1)

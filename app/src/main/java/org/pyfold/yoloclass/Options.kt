@@ -1,5 +1,8 @@
 package org.pyfold.yoloclass
 
+import org.pyfold.yoloclass.design.DesignGroup
+import org.pyfold.yoloclass.design.Wall
+import org.pyfold.yoloclass.design.slab
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -31,7 +34,7 @@ private val icons = listOf("Violet" to 0xFF4F378B, "Black" to 0xFF000000, "Red" 
 
 @Composable
 fun Dot(color: Int, on: Boolean, label: String, size: Dp = 54.dp, onClick: () -> Unit) {
-    Box(Modifier.size(size).clip(if (on) LocalForm.current.shape((size.value / 3).toInt()) else CircleShape).background(Color(color)).clickable(role = Role.RadioButton, onClick = onClick).semantics { contentDescription = label; selected = on }, Alignment.Center) {
+    Box(Modifier.size(size).slab(if (on) LocalForm.current.shape((size.value / 3).toInt()) else CircleShape, Color(color)).clickable(role = Role.RadioButton, onClick = onClick).semantics { contentDescription = label; selected = on }, Alignment.Center) {
         if (on) Glyph(R.drawable.ic_check, tint = Color.White, size = 28.dp)
     }
 }
@@ -46,7 +49,7 @@ fun <T> Pickers(title: String, options: List<Pair<String, T>>, now: T, set: (T) 
 
 @Composable
 fun AppIcon(color: Long, size: Int, modifier: Modifier = Modifier) {
-    Box(modifier.size(size.dp).clip(LocalForm.current.shape(size / 3)).background(Color(color)), Alignment.Center) { Image(androidx.compose.ui.res.painterResource(R.drawable.icon_front), null, Modifier.requiredSize((size * 1.35f).dp)) }
+    Box(modifier.size(size.dp).slab(LocalForm.current.shape(size / 3), Color(color)), Alignment.Center) { Image(androidx.compose.ui.res.painterResource(R.drawable.icon_front), null, Modifier.requiredSize((size * 1.35f).dp)) }
 }
 
 fun askLink(context: android.content.Context, url: String) = Sheets.show {
@@ -77,7 +80,7 @@ fun MoreScreen() {
             Line("Не видно оценок", text = "Скопировать отчёт для разработчика", icon = R.drawable.ic_bug_report, onClick = {
                 Data.report { text -> Sheets.show {
                     SheetTitle("Отчёт", "Только названия полей и количество. Имён, предметов и самих оценок в нём нет.")
-                    Text(text, Modifier.weight(1f, false).clip(LocalForm.current.shape(20)).background(MaterialTheme.colorScheme.surfaceContainerHigh).verticalScroll(rememberScrollState()).padding(14.dp), style = MaterialTheme.typography.bodySmall)
+                    Text(text, Modifier.weight(1f, false).slab(LocalForm.current.shape(20), MaterialTheme.colorScheme.surfaceContainerHigh).verticalScroll(rememberScrollState()).padding(14.dp), style = MaterialTheme.typography.bodySmall)
                     BigButton("Скопировать", Modifier.fillMaxWidth(), R.drawable.ic_content_copy) { copyText(context, text); Sheets.hide() }
                 } }
             })
@@ -97,7 +100,7 @@ fun MoreScreen() {
 }
 
 @Composable
-private fun Page(title: String, content: @Composable ColumnScope.() -> Unit) {
+private fun Page(title: String, content: @Composable ColumnScope.() -> Unit) = Wall(title) {
     Column(Modifier.fillMaxSize()) {
         Header(title)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(room()), Arrangement.spacedBy(12.dp), content = content)
@@ -153,6 +156,7 @@ fun LookScreen() = Page("Оформление") {
         val some = Data.weeks.values.flatten().firstOrNull { it.lessons.size > 1 }?.lessons.orEmpty().take(2)
         some.forEachIndexed { n, l -> LessonRow(l, today, n == 0, piece(n, some.size)) }
     }
+    DesignGroup()
     Group(title = "Цвет") {
         LazyRow(Modifier.padding(vertical = 8.dp), contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(palette.size) { n -> Dot(palette[n], !Prefs.wallpaper && Prefs.seed == palette[n], "Цвет ${n + 1}") { Prefs.wallpaper = false; Prefs.seed = palette[n] } }

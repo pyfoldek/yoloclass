@@ -1,5 +1,6 @@
 package org.pyfold.yoloclass
 
+import org.pyfold.yoloclass.design.slab
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -151,7 +152,7 @@ private fun rememberPage(caught: ((String) -> Unit)?): Page {
 @Composable
 private fun ColumnScope.Show(page: Page) {
     val c = MaterialTheme.colorScheme
-    Box(Modifier.fillMaxWidth().height(4.dp)) { if (page.part < 1f) Box(Modifier.fillMaxHeight().fillMaxWidth(page.part).clip(CircleShape).background(c.primary)) }
+    Box(Modifier.fillMaxWidth().height(4.dp)) { if (page.part < 1f) Box(Modifier.fillMaxHeight().fillMaxWidth(page.part).slab(CircleShape, c.primary)) }
     AndroidView({ page.view }, Modifier.weight(1f).fillMaxWidth().clip(RoundedTop()))
 }
 

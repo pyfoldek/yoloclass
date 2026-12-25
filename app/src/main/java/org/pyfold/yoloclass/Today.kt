@@ -1,5 +1,6 @@
 package org.pyfold.yoloclass
 
+import org.pyfold.yoloclass.design.slab
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -59,7 +60,7 @@ fun Banner() {
     }
     val login = old || t?.login == true
     Row(
-        Modifier.fillMaxWidth().clip(LocalForm.current.shape(28)).background(c.errorContainer).padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().slab(LocalForm.current.shape(28), c.errorContainer).padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
         val ink = c.onErrorContainer
@@ -72,7 +73,7 @@ fun Banner() {
 @Composable
 fun Tag(text: String, modifier: Modifier = Modifier) {
     val c = MaterialTheme.colorScheme
-    Text(text, modifier.clip(CircleShape).background(c.tertiaryContainer).padding(horizontal = 9.dp, vertical = 2.dp), color = c.onTertiaryContainer, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+    Text(text, modifier.slab(CircleShape, c.tertiaryContainer).padding(horizontal = 9.dp, vertical = 2.dp), color = c.onTertiaryContainer, style = MaterialTheme.typography.labelMedium, maxLines = 1)
 }
 
 /** A lesson in one glance: what, what is set, when, and the mark if there is one. */
@@ -221,7 +222,7 @@ private fun NowCard(here: Day?, next: Day?, now: Int) {
     }
     val shown by animateFloatAsState(1f - part, Motion.fade(), label = "part")
     Column(
-        Modifier.padding(bottom = 5.dp).fillMaxWidth().clip(LocalForm.current.shape(32)).background(c.primaryContainer).padding(horizontal = 22.dp, vertical = 18.dp).semantics(mergeDescendants = true) { },
+        Modifier.padding(bottom = 5.dp).fillMaxWidth().slab(LocalForm.current.shape(32), c.primaryContainer).padding(horizontal = 22.dp, vertical = 18.dp).semantics(mergeDescendants = true) { },
         Arrangement.spacedBy(2.dp),
     ) {
         Text(top, color = c.onPrimaryContainer.copy(alpha = 0.8f), style = MaterialTheme.typography.titleSmall)
@@ -234,7 +235,7 @@ private fun NowCard(here: Day?, next: Day?, now: Int) {
 
 @Composable
 fun Bar(part: Float, color: Color, back: Color, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(back)) { Box(Modifier.fillMaxHeight().fillMaxWidth(part.coerceIn(0f, 1f)).clip(CircleShape).background(color)) }
+    Box(modifier.fillMaxWidth().height(10.dp).slab(CircleShape, back)) { Box(Modifier.fillMaxHeight().fillMaxWidth(part.coerceIn(0f, 1f)).slab(CircleShape, color)) }
 }
 
 /** Works of the next two weeks, the nearest first. */

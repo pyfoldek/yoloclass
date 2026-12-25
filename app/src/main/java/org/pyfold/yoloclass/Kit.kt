@@ -1,5 +1,6 @@
 package org.pyfold.yoloclass
 
+import org.pyfold.yoloclass.design.slab
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -96,7 +97,7 @@ fun Face(subject: String, modifier: Modifier = Modifier, size: Dp = 50.dp) {
     val ink = if (Prefs.mono) c.onPrimaryContainer else if (dark) lerp(Color(light), Color.White, 0.25f) else lerp(Color(deep), Color.Black, 0.3f)
     val sign = Mine.look(subject).sign
     val shape = if (Prefs.face == 0) CircleShape else LocalForm.current.shape((size.value * 0.34f).toInt())
-    Box(modifier.size(size).clip(shape).background(back).clearAndSetSemantics { }, Alignment.Center) {
+    Box(modifier.size(size).slab(shape, back).clearAndSetSemantics { }, Alignment.Center) {
         if (sign.isBlank()) Glyph(signOf(subject)?.icon ?: R.drawable.ic_menu_book, tint = ink, size = size * 0.54f)
         else Text(sign, color = ink, fontSize = (size.value * 0.42f / Prefs.size).sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
@@ -118,7 +119,7 @@ fun WorkTag(m: Mark) {
     val (back, ink) = if (Prefs.hide) c.surfaceContainerHighest to c.onSurfaceVariant else gradeColors(m.percent)
     Text(
         "${m.kind.short} " + if (Prefs.hide) "•" else if (Prefs.percent) percent(m.percent) else "${num(m.value)}/${num(m.max)}",
-        Modifier.clip(LocalForm.current.shape(10)).background(back).padding(horizontal = 9.dp, vertical = 3.dp), color = ink, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+        Modifier.slab(LocalForm.current.shape(10), back).padding(horizontal = 9.dp, vertical = 3.dp), color = ink, style = MaterialTheme.typography.labelMedium, maxLines = 1,
     )
 }
 
@@ -143,7 +144,7 @@ fun Bubble(text: String, percent: Double, modifier: Modifier = Modifier, big: Bo
     val (back, ink) = if (Prefs.hide) c.surfaceContainerHighest to c.onSurfaceVariant else gradeColors(percent)
     val side = if (big) 52.dp else 38.dp
     Box(
-        modifier.clip(LocalForm.current.shape(if (big) 20 else 15)).background(back).defaultMinSize(side, side).padding(horizontal = if (big) 14.dp else 10.dp)
+        modifier.slab(LocalForm.current.shape(if (big) 20 else 15), back).defaultMinSize(side, side).padding(horizontal = if (big) 14.dp else 10.dp)
             .semantics { contentDescription = if (Prefs.hide) "Оценка скрыта" else "Оценка $label" },
         Alignment.Center,
     ) {

@@ -1,5 +1,8 @@
 package org.pyfold.yoloclass
 
+import org.pyfold.yoloclass.design.Wall
+import org.pyfold.yoloclass.design.slab
+import org.pyfold.yoloclass.design.DockPaint
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
@@ -90,7 +93,11 @@ object Sheets {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Root(host: MainActivity) = androidx.compose.runtime.CompositionLocalProvider(LocalHost provides host) {
+fun Root(host: MainActivity) = Wall(Nav.top.toString().substringBefore('(').substringBefore('@').substringAfterLast('.')) { Rooms(host) }
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun Rooms(host: MainActivity) = androidx.compose.runtime.CompositionLocalProvider(LocalHost provides host) {
     val c = MaterialTheme.colorScheme
     Box(Modifier.fillMaxSize().background(c.background)) {
         if (host.locked) LockScreen(host) else {
@@ -181,7 +188,7 @@ fun Title(text: String, more: String? = null, end: @Composable RowScope.() -> Un
 @Composable
 fun Empty(@DrawableRes icon: Int, title: String, text: String? = null, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().padding(32.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
-        Box(Modifier.size(104.dp).clip(LocalForm.current.shape(36)).background(MaterialTheme.colorScheme.surfaceContainerHigh), Alignment.Center) {
+        Box(Modifier.size(104.dp).slab(LocalForm.current.shape(36), MaterialTheme.colorScheme.surfaceContainerHigh), Alignment.Center) {
             Glyph(icon, size = 48.dp, tint = MaterialTheme.colorScheme.primary)
         }
         Spacer(Modifier.height(4.dp))
@@ -218,7 +225,7 @@ private fun Bottom(modifier: Modifier) {
 fun BarBox(content: @Composable RowScope.() -> Unit) {
     val shape = LocalForm.current.shape(36)
     Row(
-        Modifier.widthIn(max = 560.dp).fillMaxWidth().shadow(10.dp, shape).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(6.dp),
+        Modifier.widthIn(max = 560.dp).fillMaxWidth().slab(shape, DockPaint.back).padding(6.dp),
         Arrangement.SpaceBetween, Alignment.CenterVertically, content,
     )
 }
@@ -227,10 +234,10 @@ fun BarBox(content: @Composable RowScope.() -> Unit) {
 fun RowScope.BarButton(@DrawableRes icon: Int, text: String, on: Boolean = false, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val source = remember { MutableInteractionSource() }
-    val back by animateColorAsState(if (on) c.primaryContainer else c.primaryContainer.copy(alpha = 0f), Motion.fade(), label = "back")
-    val ink = if (on) c.onPrimaryContainer else c.onSurfaceVariant
+    val back by animateColorAsState(if (on) DockPaint.chosen else DockPaint.chosen.copy(alpha = 0f), Motion.fade(), label = "back")
+    val ink = DockPaint.ink(on)
     Column(
-        Modifier.weight(1f).springy(source, 0.92f).clip(LocalForm.current.shape(30)).background(back)
+        Modifier.weight(1f).springy(source, 0.92f).slab(LocalForm.current.shape(30), back)
             .clickable(source, null, role = Role.Tab, onClick = onClick).semantics { selected = on }.padding(vertical = 9.dp),
         Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally,
     ) {
@@ -270,7 +277,7 @@ private fun Said() {
     AnimatedVisibility(text != null, enter = fadeIn() + scaleIn(Motion.move(), 0.9f), exit = fadeOut() + scaleOut(targetScale = 0.9f)) {
         Text(
             text ?: last,
-            Modifier.clip(CircleShape).background(c.inverseSurface).padding(horizontal = 22.dp, vertical = 14.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            Modifier.slab(CircleShape, c.inverseSurface).padding(horizontal = 22.dp, vertical = 14.dp).semantics { liveRegion = LiveRegionMode.Polite },
             color = c.inverseOnSurface, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center,
         )
     }

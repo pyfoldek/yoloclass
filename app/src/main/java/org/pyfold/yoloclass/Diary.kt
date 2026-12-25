@@ -1,5 +1,6 @@
 package org.pyfold.yoloclass
 
+import org.pyfold.yoloclass.design.slab
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -86,7 +87,7 @@ private fun WeekStrip(monday: LocalDate, date: LocalDate, today: LocalDate, go: 
             val corner by animateDpAsState(LocalForm.current.corner(if (on) 26 else 18), Motion.move(), label = "corner")
             val ink = if (on) c.onPrimary else if (d == today) c.onPrimaryContainer else c.onSurface
             Column(
-                Modifier.weight(1f).clip(androidx.compose.foundation.shape.RoundedCornerShape(corner.coerceAtLeast(0.dp))).background(back)
+                Modifier.weight(1f).slab(androidx.compose.foundation.shape.RoundedCornerShape(corner.coerceAtLeast(0.dp)), back)
                     .clickable(role = Role.Tab) { go(d) }.semantics { selected = on; contentDescription = "${weekday(d)}, ${dayMonth(d)}" }.padding(vertical = 9.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -147,7 +148,7 @@ private fun TaskRow(modifier: Modifier, shape: Shape, title: String, text: Strin
             }
             Box(Modifier.size(52.dp).clip(CircleShape).toggleBox(done, flip), Alignment.Center) {
                 val back by animateColorAsState(if (done) c.primary else c.surfaceContainerHighest, Motion.fade(), label = "check")
-                Box(Modifier.size(34.dp).clip(form.shape(12)).background(back), Alignment.Center) { if (done) Glyph(R.drawable.ic_check, tint = c.onPrimary, size = 24.dp) }
+                Box(Modifier.size(34.dp).slab(form.shape(12), back), Alignment.Center) { if (done) Glyph(R.drawable.ic_check, tint = c.onPrimary, size = 24.dp) }
             }
         }
     }
